@@ -38,4 +38,16 @@ swiftc -O \
 PERF_TARGET_BYTES="$PERF_TARGET_BYTES" PERF_CLEANUP=1 \
     "$PERF_DIR/gen-perf-sample" "$PERF_DIR"
 
+# M9: peak-memory gate. A release-mode executable streams a generated 1 GB
+# archive (one 1 GB entry and 100,000 small entries) and reads the process's
+# peak resident memory from getrusage, failing at 16 MiB or more over its
+# baseline. Compiled against the Tar sources like the benchmark above.
+echo "== M9 memory gate =="
+cp scripts/gen-memory-sample.swift "$PERF_DIR/main.swift"
+swiftc -O \
+    Sources/Tar/*.swift \
+    "$PERF_DIR/main.swift" \
+    -o "$PERF_DIR/memory-check"
+"$PERF_DIR/memory-check"
+
 echo "== check.sh: OK =="

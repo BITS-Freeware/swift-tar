@@ -312,85 +312,9 @@ final class TarStreamReaderTests: XCTestCase {
     }
 
     // MARK: - Memory
-
-    /// A shared box that records the peak number of bytes a single source
-    /// chunk has ever been. The reader pulls one chunk at a time and its
-    /// buffer holds at most one chunk plus the unconsumed tail of the
-    /// previous, so the peak chunk size is a sound upper bound on the bytes
-    /// the reader holds at once.
-    private final class PeakBox: @unchecked Sendable {
-        var peak: Int = 0
-    }
-
-    /// A `TarSource` that lazily generates a 1 GB archive (one large regular
-    /// file) in fixed-size chunks. The archive is never materialized in
-    /// memory: each `read()` call produces the next chunk on demand. The first
-    /// 512 bytes of the stream are the entry's header block; the rest is
-    /// content.
-    private struct PeakTrackingSource: TarSource {
-        private let totalSize: Int
-        private let chunkSize: Int
-        private let header: [UInt8]
-        private let box: PeakBox
-        private var offset: Int = 0
-
-        init(totalSize: Int, chunkSize: Int, header: [UInt8], box: PeakBox) {
-            self.totalSize = totalSize
-            self.chunkSize = chunkSize
-            self.header = header
-            self.box = box
-        }
-
-        mutating func read() throws -> [UInt8]? {
-            if offset >= totalSize { return nil }
-            let end = min(offset + chunkSize, totalSize)
-            let count = end - offset
-            var out = [UInt8]()
-            out.reserveCapacity(count)
-            for i in 0..<count {
-                let pos = offset + i
-                out.append(pos < 512 ? header[pos] : 0x61)
-            }
-            offset = end
-            box.peak = max(box.peak, count)
-            return out
-        }
-    }
-
-    /// M4 memory: a 1 GB archive streamed in pieces with peak memory under
-    /// 16 MiB.
-    ///
-    /// The reader is fed a lazily-generated 1 GB archive (one large regular
-    /// file) through a `PeakTrackingSource` that never materializes the whole
-    /// archive. The test asserts the peak bytes the reader holds at once is
-    /// under 16 MiB, proving the reader never holds a whole entry in memory.
-    func testStreamingPeakMemoryUnder16MiB() throws {
-        let oneGB = 1024 * 1024 * 1024
-        let chunkSize = 64 * 1024 // 64 KiB chunks.
-        let contentSize = oneGB - 512
-        let header = makeHeader(name: "big", size: Int64(contentSize))
-        let box = PeakBox()
-        let source = PeakTrackingSource(totalSize: oneGB, chunkSize: chunkSize,
-                                        header: header, box: box)
-        var reader = TarStreamReader(source: source)
-        // Read the single entry's header.
-        guard let entry = try reader.next() else {
-            XCTFail("expected one entry")
-            return
-        }
-        XCTAssertEqual(entry.name, "big")
-        XCTAssertEqual(entry.size, Int64(contentSize))
-        // Stream the content in pieces, never holding more than one piece.
-        var totalRead: Int64 = 0
-        while let piece = try reader.readContentPiece(maxSize: chunkSize) {
-            totalRead += Int64(piece.count)
-        }
-        XCTAssertEqual(totalRead, Int64(contentSize))
-        // The reader's peak bytes held must be under 16 MiB. The buffer holds
-        // at most one chunk plus the unconsumed tail of the previous, so the
-        // peak chunk size is a sound upper bound on the bytes held at once.
-        let sixteenMiB = 16 * 1024 * 1024
-        XCTAssertLessThan(box.peak, sixteenMiB,
-                          "peak bytes held \(box.peak) >= 16 MiB")
-    }
+    //
+    // The peak-memory check is a release-mode executable run by
+    // scripts/check.sh, not a unit test: a test's own source chunk size is
+    // not the process's resident memory, so it cannot measure what the gate
+    // asks for. See scripts/gen-memory-sample.swift and docs/PERF.md.
 }
