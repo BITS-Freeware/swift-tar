@@ -23,10 +23,12 @@ let chunkSize = 64 * 1024 // 64 KiB chunks.
 /// Peak resident memory in bytes, from getrusage(ru_maxrss).
 func peakRSS() -> Int {
     var usage = rusage()
-    getrusage(RUSAGE_SELF, &usage)
     #if canImport(Darwin)
+    _ = getrusage(RUSAGE_SELF, &usage)
     return Int(usage.ru_maxrss) // bytes on macOS
     #else
+    // On Linux RUSAGE_SELF is an Int32 enum; pass its raw value.
+    _ = getrusage(RUSAGE_SELF.rawValue, &usage)
     return Int(usage.ru_maxrss) * 1024 // KiB on Linux
     #endif
 }
