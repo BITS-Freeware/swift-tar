@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M9 (close the gaps, 0.1.1) — done: malformed archives, memory gate, and the recorded fuzz run; `v0.1.1` tagged next.
-- **Last done:** M9 — 12 handwritten malformed archives checked through both readers (two streaming-reader parity gaps fixed), the release-mode `getrusage` memory gate in `check.sh`, and the 100,000-archive fuzz run recorded in `docs/PERF.md`.
-- **Next step:** tag `v0.1.1` on a green-CI commit, then list "Move to BITS-Freeware" under Needs the Maintainer.
+- **Current milestone:** M9 (close the gaps, 0.1.1) — done: malformed archives, memory gate, recorded fuzz run, and `v0.1.1` tagged.
+- **Last done:** M9 — 12 handwritten malformed archives checked through both readers (two streaming-reader parity gaps fixed), the release-mode `getrusage` memory gate in `check.sh`, the 100,000-archive fuzz run recorded in `docs/PERF.md`, CHANGELOG 0.1.1, and tag `v0.1.1` on `7e2658d` (CI green on both platforms).
+- **Next step:** swift-tar is complete; the only remaining item is moving the repository to BITS-Freeware (Needs the Maintainer).
 - **Blocked on:** nothing.
 
 ## M9 progress
@@ -36,7 +36,8 @@
 
 ## Log
 
-- 2026-12-26: M9 done: 12 handwritten malformed archives (both readers), getrusage memory gate, 100k fuzz recorded; CHANGELOG 0.1.1.
+- 2026-12-26: M9 done: tagged `v0.1.1` on `7e2658d` (CI green both platforms); swift-tar complete.
+- 2026-12-26: M9: 12 handwritten malformed archives (both readers), getrusage memory gate, 100k fuzz recorded; CHANGELOG 0.1.1.
 - 2026-12-12: review of 0.1.0: bad-archives list, 1 GB memory test, and 100,000 fuzz run fall short of their gates; M9 added.
 - 2026-12-12: M8 done: tagged `v0.1.0` on `7221932` (CI green both platforms); swift-tar complete.
 - 2026-12-12: M8: README API guide + 7 example tests (incl. tested .tar.gz round-trip) + CHANGELOG.
