@@ -6,6 +6,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+Closes the three gates the 0.1.0 review found the tests didn't actually check.
+
+### Fixed
+
+- **Streaming reader: negative content size.** A regular file declaring a
+  negative size was silently accepted; the streaming reader now throws
+  `negative file size`, matching the one-shot reader.
+- **Streaming reader: truncated tail.** An archive cut off mid-header was
+  treated as a clean end of input; the streaming reader now throws
+  `truncated header block`, matching the one-shot reader. `BufferedSource`
+  tracks a truncated tail so `hasMore()` cannot report a clean end after a
+  partial read.
+
+### Added
+
+- **Handwritten malformed archives.** `scripts/gen-bad-archives.py` builds
+  twelve hand-written malformed archives (bad checksum, non-octal number,
+  negative size, huge size, truncation inside a header, inside content, and
+  inside padding, a PAX record whose length disagrees with its text, a PAX
+  record past the size limit, a sparse map out of order, a sparse map past
+  the file size, and a long-name record with no entry after it) into
+  `Tests/Fixtures/handwritten/`, recorded in `bad-archives.json` with their
+  exact errors and checked through both the one-shot and the streaming
+  reader.
+- **Peak-memory gate.** `scripts/gen-memory-sample.swift`, a release-mode
+  executable that streams a generated 1 GB archive (one 1 GB entry and
+  100,000 small entries) and reads the process's peak resident memory from
+  `getrusage(ru_maxrss)`, failing at 16 MiB or more over its baseline.
+  `scripts/check.sh` runs it on both platforms. Replaces the old
+  `testStreamingPeakMemoryUnder16MiB`, which recorded its own source's chunk
+  size and could never fail.
+- **Recorded fuzz run.** The 100,000-archive fuzz run (seed
+  `0x5EED_2026_1211`, 122.2 s, 0 failures) is recorded in `docs/PERF.md`.
+
 ## [0.1.0] - 2026-12-12
 
 First release. A dependency-free Swift library for reading and writing tar

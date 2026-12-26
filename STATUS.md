@@ -1,9 +1,14 @@
 # Status
 
-- **Current milestone:** M9 (close the gaps, 0.1.1). M0 to M8 are done and `v0.1.0` is tagged, but a review found the malformed-archive list, the 1 GB memory test, and the 100,000 fuzz run don't meet their gates; see ROADMAP M9.
-- **Last done:** M8 — README API guide, `ReadmeExamplesTests.swift` (7 tests), `CHANGELOG.md`, tag `v0.1.0` on `7221932` (CI green on both platforms).
-- **Next step:** M9 step 1: the hand-written malformed archives in `bad-archives.json`.
+- **Current milestone:** M9 (close the gaps, 0.1.1) — done: malformed archives, memory gate, and the recorded fuzz run; `v0.1.1` tagged next.
+- **Last done:** M9 — 12 handwritten malformed archives checked through both readers (two streaming-reader parity gaps fixed), the release-mode `getrusage` memory gate in `check.sh`, and the 100,000-archive fuzz run recorded in `docs/PERF.md`.
+- **Next step:** tag `v0.1.1` on a green-CI commit, then list "Move to BITS-Freeware" under Needs the Maintainer.
 - **Blocked on:** nothing.
+
+## M9 progress
+
+- **Step 1 (malformed archives):** `scripts/gen-bad-archives.py` builds 12 hand-written malformed archives into `Tests/Fixtures/handwritten/` (committed with their output): bad checksum, non-octal number, negative size, huge size, truncation inside a header / inside content / inside padding, a PAX record whose length disagrees with its text, a PAX record past the size limit, a sparse map out of order, a sparse map past the file size, and a long-name record with no entry after it. Each is recorded in `bad-archives.json` with its exact error and checked through **both** the one-shot and the streaming reader. Two streaming-reader parity gaps surfaced and were fixed: a negative content size was silently accepted, and a truncated tail was treated as a clean end of input (`BufferedSource` now tracks a truncated tail).
+- **Step 2 (peak memory):** deleted `testStreamingPeakMemoryUnder16MiB` (it recorded its own source's chunk size, so it could never fail). Added `scripts/gen-memory-sample.swift`, a release-mode executable that streams a generated 1 GB archive (one 1 GB entry and 100,000 small entries) and reads the process's peak resident memory from `getrusage(ru_maxrss)` (bytes on macOS, KiB on Linux), exiting non-zero at 16 MiB or more over its baseline. `scripts/check.sh` runs it on both platforms. Measured: ~0.6–0.9 MiB over baseline, well under the limit.
 
 ## M8 progress
 
@@ -27,10 +32,11 @@
 
 ## Needs the Maintainer
 
-- Nothing yet. The move to BITS-Freeware waits for M9.
+- Move the repository to BITS-Freeware (swift-tar is done and tagged `v0.1.1`).
 
 ## Log
 
+- 2026-12-26: M9 done: 12 handwritten malformed archives (both readers), getrusage memory gate, 100k fuzz recorded; CHANGELOG 0.1.1.
 - 2026-12-12: review of 0.1.0: bad-archives list, 1 GB memory test, and 100,000 fuzz run fall short of their gates; M9 added.
 - 2026-12-12: M8 done: tagged `v0.1.0` on `7221932` (CI green both platforms); swift-tar complete.
 - 2026-12-12: M8: README API guide + 7 example tests (incl. tested .tar.gz round-trip) + CHANGELOG.

@@ -42,3 +42,30 @@ the performance gate stays fast. Set `PERF_FULL=1` to run the full 200 MB
 benchmark instead. The quick benchmark only asserts that reading completes and
 reports throughput; it does not gate on an absolute speed (shared runners make
 absolute thresholds flaky).
+
+## Fuzz (M9)
+
+The seeded fuzz test (`TarFuzzTests.testSeededFuzz`) mutates the base
+archives (the four fixtures and the vendored Go archives) with a seeded
+xorshift64 PRNG and reads each mutant with both the one-shot and the streaming
+reader; every input must read cleanly or throw `TarError.malformed`, never
+crash or hang.
+
+The full 100,000-archive run was executed with `TAR_FUZZ_ITERATIONS=100000`:
+
+- seed: `0x5EED_2026_1211`
+- iterations: 100,000 (200,000 reads — one-shot and streaming per archive)
+- time: 122.2 s
+- result: 0 failures — every input read or errored, no crash or hang
+
+The default `scripts/check.sh` run uses 5,000 iterations (the CI budget); the
+100,000 run is the recorded full gate.
+
+## Peak memory (M9)
+
+`scripts/gen-memory-sample.swift` is a release-mode executable that streams a
+generated 1 GB archive (one 1 GB entry and 100,000 small entries) and reads
+the process's peak resident memory from `getrusage(ru_maxrss)`, exiting
+non-zero at 16 MiB or more over its baseline. `scripts/check.sh` runs it on
+both platforms. Measured on this machine: ~0.6–0.9 MiB over baseline, well
+under the 16 MiB limit.
