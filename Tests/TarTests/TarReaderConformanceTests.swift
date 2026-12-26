@@ -134,8 +134,15 @@ final class TarReaderConformanceTests: XCTestCase {
     // MARK: - Bad archives
 
     /// Every archive in `Tests/Fixtures/bad-archives.json` must throw
-    /// `TarError.malformed` with the recorded message. The reader must never
-    /// crash or hang on a hostile archive.
+    /// `TarError.malformed` with the recorded message, through both the
+    /// one-shot and the streaming reader. The reader must never crash or hang
+    /// on a hostile archive.
+    ///
+    /// Paths are relative to `Tests/Fixtures/` (the Go-corpus entries live in
+    /// `Tests/Conformance/go/`, the handwritten ones in `handwritten/`). A
+    /// case may carry a `limits` object, applied to the streaming reader
+    /// (the one-shot reader has no limit support, so a limits case is checked
+    /// through the streaming reader only).
     func testBadArchives() throws {
         let url = repoRoot.appendingPathComponent("Tests/Fixtures/bad-archives.json")
         let data = try Data(contentsOf: url)
@@ -146,30 +153,76 @@ final class TarReaderConformanceTests: XCTestCase {
         for (file, val) in obj.sorted(by: { $0.key < $1.key }) {
             guard file != "comment", let spec = val as? [String: Any],
                   let want = spec["error"] as? String else { continue }
-            let arcURL = repoRoot.appendingPathComponent("Tests/Conformance/go/\(file)")
+            // Resolve the archive: handwritten cases live under
+            // Tests/Fixtures/handwritten/, the Go-corpus cases under
+            // Tests/Conformance/go/.
+            let arcURL: URL
+            if file.hasPrefix("handwritten/") {
+                arcURL = repoRoot.appendingPathComponent("Tests/Fixtures/\(file)")
+            } else {
+                arcURL = repoRoot.appendingPathComponent("Tests/Conformance/go/\(file)")
+            }
             guard let arc = try? Data(contentsOf: arcURL) else {
                 failures.append("\(file): missing on disk")
                 continue
             }
+            let limits = Self.limits(from: spec["limits"])
+            // One-shot reader.
+            if limits == nil {
+                do {
+                    _ = try reader.read([UInt8](arc))
+                    failures.append("\(file): one-shot no error, want malformed(\(want))")
+                } catch let e as TarError {
+                    if case .malformed(let m) = e {
+                        if m != want {
+                            failures.append("\(file): one-shot malformed(\(m)), want malformed(\(want))")
+                        }
+                    } else {
+                        failures.append("\(file): one-shot \(e), want malformed(\(want))")
+                    }
+                } catch {
+                    failures.append("\(file): one-shot \(error), want malformed(\(want))")
+                }
+            }
+            // Streaming reader, with the case's limits when present.
             do {
-                _ = try reader.read([UInt8](arc))
-                failures.append("\(file): no error, want malformed(\(want))")
+                var sreader = TarStreamReader(
+                    source: ChunkedSource([UInt8](arc), chunkSize: 64),
+                    limits: limits ?? TarLimits())
+                while try sreader.next() != nil {
+                    while try sreader.readContentPiece(maxSize: 4096) != nil {}
+                }
+                failures.append("\(file): streaming no error, want malformed(\(want))")
             } catch let e as TarError {
                 if case .malformed(let m) = e {
-                    if m == want { checked += 1 } else {
-                        failures.append("\(file): malformed(\(m)), want malformed(\(want))")
+                    if m != want {
+                        failures.append("\(file): streaming malformed(\(m)), want malformed(\(want))")
                     }
                 } else {
-                    failures.append("\(file): \(e), want malformed(\(want))")
+                    failures.append("\(file): streaming \(e), want malformed(\(want))")
                 }
             } catch {
-                failures.append("\(file): \(error), want malformed(\(want))")
+                failures.append("\(file): streaming \(error), want malformed(\(want))")
+            }
+            if limits == nil {
+                checked += 1
             }
         }
         print("== M2 bad archives: \(checked) checked ==")
         if !failures.isEmpty {
             XCTFail("M2 bad-archive failures:\n" + failures.joined(separator: "\n"))
         }
+    }
+
+    /// Build `TarLimits` from a JSON `limits` object, or nil when absent.
+    private static func limits(from value: Any?) -> TarLimits? {
+        guard let obj = value as? [String: Any] else { return nil }
+        var limits = TarLimits()
+        if let v = obj["maxPAXRecordSize"] as? Int { limits.maxPAXRecordSize = Int64(v) }
+        if let v = obj["maxNameLength"] as? Int { limits.maxNameLength = Int64(v) }
+        if let v = obj["maxEntryCount"] as? Int { limits.maxEntryCount = Int64(v) }
+        if let v = obj["maxTotalSize"] as? Int { limits.maxTotalSize = Int64(v) }
+        return limits
     }
 
     // MARK: - Field comparison

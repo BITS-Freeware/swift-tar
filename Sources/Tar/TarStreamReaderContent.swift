@@ -207,6 +207,12 @@ extension TarStreamReader {
         } else {
             logicalSizeVal = size
         }
+        // A negative content size is malformed, mirroring the one-shot
+        // reader's readContent guard. Without this the streaming reader
+        // would silently accept a negative size.
+        guard physicalSize >= 0 else {
+            throw TarError.malformed("negative file size")
+        }
         contentSize = physicalSize
         contentRead = 0
         contentPaddingSkipped = false

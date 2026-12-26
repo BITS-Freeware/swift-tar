@@ -72,9 +72,9 @@ public struct TarStreamReader: Sendable {
         while true {
             // Read the next 512-byte header block.
             guard let block = try source.takeExactly(512) else {
-                // The source ran out before a full block. Distinguish a clean
-                // end of input (no bytes left) from a truncated tail (some
-                // bytes left), exactly as the one-shot does.
+                // The source ran out before a full block. A truncated tail
+                // (some bytes left) is an error; only a clean end of input
+                // (no bytes left) ends the archive, exactly as the one-shot.
                 if try source.hasMore() {
                     throw TarError.malformed("truncated header block")
                 }

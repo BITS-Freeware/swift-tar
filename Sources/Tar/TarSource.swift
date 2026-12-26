@@ -83,6 +83,9 @@ struct BufferedSource: Sendable {
     private var bufferOffset: Int = 0
     private(set) var bytesUsed: Int64 = 0
     private var eof: Bool = false
+    // Set when a takeExactly consumed some bytes but hit end of input
+    // before completing: the input is truncated, not cleanly ended.
+    private var truncatedTail = false
 
     init(source: any TarSource) {
         self.source = source
@@ -117,16 +120,17 @@ struct BufferedSource: Sendable {
     ///   `n` bytes are available.
     /// - Throws: when the source cannot be read.
     mutating func takeExactly(_ n: Int) throws -> [UInt8]? {
-        // Snapshot the buffer so a failed read leaves it untouched.
-        let savedBuffer = buffer
-        let savedOffset = bufferOffset
         var out = [UInt8]()
         out.reserveCapacity(n)
         while out.count < n {
             if available == 0 {
                 if eof {
-                    buffer = savedBuffer
-                    bufferOffset = savedOffset
+                    // The source is exhausted. If we already pulled some
+                    // bytes, the input is truncated: record it so hasMore()
+                    // reports a truncated tail, not a clean end of input.
+                    if !out.isEmpty {
+                        truncatedTail = true
+                    }
                     return nil
                 }
                 try fill()
@@ -161,9 +165,11 @@ struct BufferedSource: Sendable {
 
     /// Returns true if there are any more bytes available (in the buffer or
     /// from the source). Pulls from the source if the buffer is empty and the
-    /// source is not exhausted.
+    /// source is not exhausted. A truncated tail (bytes consumed but the
+    /// source exhausted before a read completed) counts as more input.
     mutating func hasMore() throws -> Bool {
         if available > 0 { return true }
+        if truncatedTail { return true }
         if eof { return false }
         try fill()
         return available > 0

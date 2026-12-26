@@ -1,5 +1,5 @@
 {
-  "comment": "Malformed archives that must each give a specific error. The reader must throw TarError.malformed with the recorded message; it must never crash or hang. Generated alongside the Go corpus; the Go oracle reports the generic 'archive/tar: invalid tar header' for all of these, but the reader reports the specific field that failed.",
+  "comment": "Malformed archives that must each give a specific error. The reader must throw TarError.malformed with the recorded message; it must never crash or hang. The Go-corpus entries are generated alongside the vendored Go archives; the handwritten entries are built by scripts/gen-bad-archives.py (committed with their output in Tests/Fixtures/handwritten/). Each error was confirmed through both the one-shot and the streaming reader. The Go oracle reports the generic 'archive/tar: invalid tar header' for the Go-corpus entries, but the reader reports the specific field that failed.",
   "issue10968.tar": { "error": "invalid tar header" },
   "issue11169.tar": { "error": "invalid tar header" },
   "issue12435.tar": { "error": "invalid tar header" },
@@ -7,5 +7,17 @@
   "pax-bad-hdr-file.tar": { "error": "invalid PAX record: missing newline" },
   "pax-bad-mtime-file.tar": { "error": "invalid PAX mtime" },
   "pax-nul-path.tar": { "error": "invalid PAX record" },
-  "pax-nul-xattrs.tar": { "error": "invalid PAX record" }
+  "pax-nul-xattrs.tar": { "error": "invalid PAX record" },
+  "handwritten/bad-checksum.tar": { "error": "invalid tar header" },
+  "handwritten/huge-size.tar": { "error": "truncated file content" },
+  "handwritten/long-name-dangling.tar": { "error": "truncated special file" },
+  "handwritten/neg-size.tar": { "error": "negative file size" },
+  "handwritten/non-octal-number.tar": { "error": "invalid tar header" },
+  "handwritten/pax-len-mismatch.tar": { "error": "PAX record extends past body" },
+  "handwritten/pax-past-limit.tar": { "error": "PAX record size limit exceeded", "limits": { "maxPAXRecordSize": 10 } },
+  "handwritten/sparse-out-of-order.tar": { "error": "invalid PAX sparse record order" },
+  "handwritten/sparse-past-size.tar": { "error": "invalid sparse entries" },
+  "handwritten/trunc-content.tar": { "error": "truncated file content" },
+  "handwritten/trunc-header.tar": { "error": "truncated header block" },
+  "handwritten/trunc-padding.tar": { "error": "truncated file content" }
 }
