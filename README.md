@@ -36,8 +36,38 @@ for entry in entries {
 
 `TarEntry` carries `name`, `linkName`, `mode`, `uid`, `gid`, `modTimeSec`,
 `modTimeNan`, `typeFlag`, `size`, `devMajor`, `devMinor`, `format`,
-`paxRecords`, and `content`. A malformed archive throws `TarError.malformed`;
+`paxRecords`, and `content`. A malformed archive throws a typed `TarError`;
 it never crashes or hangs.
+
+### Errors
+
+Every fault the readers detect is a typed `TarError` case, written once and
+thrown by both the one-shot and the streaming reader. Each case that
+corresponds to an archive position carries the byte offset where the reader
+found the fault, so you can tell causes apart without matching message text:
+
+```swift
+do {
+    _ = try TarReader().read(bytes)
+} catch let e as TarError {
+    switch e {
+    case .checksumMismatch(let offset):
+        print("checksum mismatch at byte \(offset)")
+    case .truncatedFileContent(let offset):
+        print("content truncated at byte \(offset)")
+    case .paxRecordExtendsPastBody(let offset):
+        print("PAX record runs past its body at byte \(offset)")
+    // ... one case per cause; see TarError.swift.
+    default:
+        print("malformed: \(e)")
+    }
+}
+```
+
+Every case exposes `caseName` (a stable identifier) and `offset` (the byte
+offset, or `nil` for a case not tied to an archive position). `description`
+stays readable. The writer's faults are a separate `TarWriteError`. See
+`docs/decisions/0007-typed-errors.md` for the design.
 
 ### Streaming reads
 

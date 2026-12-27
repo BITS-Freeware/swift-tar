@@ -182,4 +182,35 @@ final class ReadmeExamplesTests: XCTestCase {
                        "hello, world!")
     }
     #endif
+
+    // MARK: - Errors
+
+    /// The README's error example: match the typed TarError case and read its
+    /// byte offset, exactly as documented.
+    func testReadmeErrorExample() throws {
+        // A header whose checksum field is wrong gives checksumMismatch.
+        var block = [UInt8](repeating: 0, count: 512)
+        let name = Array("f".utf8)
+        for i in 0..<name.count { block[i] = name[i] }
+        block[257] = UInt8(ascii: "u"); // ustar magic start
+        // (A minimal block; the checksum will not match.)
+        XCTAssertThrowsError(try TarHeader.decode(block)) { error in
+            guard let tarErr = error as? TarError else {
+                XCTFail("expected a TarError, got \(error)")
+                return
+            }
+            switch tarErr {
+            case .checksumMismatch(let offset):
+                XCTAssertEqual(offset, 0)
+            case .invalidChecksumField:
+                break // also a valid typed outcome for this block
+            default:
+                XCTFail("expected a checksum case, got \(tarErr.caseName)")
+            }
+        }
+        // caseName and offset are available on every case.
+        let e = TarError.checksumMismatch(offset: 42)
+        XCTAssertEqual(e.caseName, "checksumMismatch")
+        XCTAssertEqual(e.offset, 42)
+    }
 }

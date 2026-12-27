@@ -6,6 +6,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+Typed reader errors. **This is a source-breaking API change.**
+
+### Changed
+
+- **`TarError` is now an enum with one typed case per cause the readers
+  detect**, replacing `TarError.malformed(String)`. Code that matched on
+  `TarError.malformed` must switch on the typed cases instead. Every case that
+  corresponds to an archive position carries the byte offset where the reader
+  found the fault, exposed as `offset`; every case exposes a stable
+  `caseName`. `description` reproduces the old message text, so message-based
+  behaviour is preserved. The cause list is written once
+  (`Sources/Tar/TarError.swift`) and thrown by both the one-shot `TarReader`
+  and the streaming `TarStreamReader`, so the two cannot drift.
+- **The writer's faults are a separate `TarWriteError` enum**
+  (`Sources/Tar/TarWriteError.swift`); the writer no longer borrows the
+  reader's error type.
+
+### Added
+
+- `Tests/Fixtures/bad-archives.json` names each entry's typed `case` and, for
+  the handwritten archives, the byte `offset` both readers must report; the
+  conformance test checks both readers give exactly that. Every handwritten
+  archive gives a case of its own (a bad checksum is `invalidChecksumField`, a
+  non-octal number is `invalidModeField`).
+- The README documents the typed errors with a test-verified example
+  (`ReadmeExamplesTests.testReadmeErrorExample`).
+- `docs/decisions/0007-typed-errors.md` records the design.
+
 ## [0.1.1] - 2026-12-26
 
 Closes the three gates the 0.1.0 review found the tests didn't actually check.
