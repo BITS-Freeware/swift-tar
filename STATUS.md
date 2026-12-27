@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M9 (close the gaps, 0.1.1) — done: malformed archives, memory gate, recorded fuzz run, and `v0.1.1` tagged.
+- **Current milestone:** M10 (Typed errors, 0.2.0). M9 is done and `v0.1.1` is tagged.
 - **Last done:** M9 — 12 handwritten malformed archives checked through both readers (two streaming-reader parity gaps fixed), the release-mode `getrusage` memory gate in `check.sh`, the 100,000-archive fuzz run recorded in `docs/PERF.md`, CHANGELOG 0.1.1, and tag `v0.1.1` on `7e2658d` (CI green on both platforms).
-- **Next step:** swift-tar is complete; the only remaining item is moving the repository to BITS-Freeware (Needs the Maintainer).
+- **Next step:** M10 step 1: list every cause the readers detect and replace `TarError.malformed(String)` with typed cases.
 - **Blocked on:** nothing.
 
 ## M9 progress
@@ -32,7 +32,7 @@
 
 ## Needs the Maintainer
 
-- Move the repository to BITS-Freeware (swift-tar is done and tagged `v0.1.1`).
+- Move the repository to BITS-Freeware (after M10 and `v0.2.0`).
 
 ## Log
 
