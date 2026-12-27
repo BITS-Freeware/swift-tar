@@ -5,7 +5,7 @@ and GNU tar, including long names, large files, and sparse files, one-shot or
 streaming, with an extractor that refuses archives that try to write outside
 their folder. Works on macOS, iOS, and Linux.
 
-Status: early development. See `ROADMAP.md` and `STATUS.md`. License: MIT.
+Status: 0.2.1. See `ROADMAP.md` and `STATUS.md`. License: MIT.
 
 ## Installation
 
@@ -13,7 +13,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 .dependencies([
-    .package(url: "https://github.com/Zyniker13/Geist4", from: "0.1.0"),
+    .package(url: "https://github.com/BITS-Freeware/swift-tar.git", from: "0.2.1"),
 ])
 ```
 
