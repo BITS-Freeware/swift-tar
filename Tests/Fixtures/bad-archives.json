@@ -1,5 +1,5 @@
 {
-  "comment": "Malformed archives that must each give a specific typed TarError case, through both the one-shot and the streaming reader. Each entry names its typed case (case) and, for the handwritten archives, the byte offset both readers must report (offset); the Go-corpus entries name only the case. The reader must never crash or hang. The Go-corpus entries are generated alongside the vendored Go archives; the handwritten entries are built by scripts/gen-bad-archives.py (committed with their output in Tests/Fixtures/handwritten/). The case and offset were confirmed through both readers. A limits object, when present, is applied to the streaming reader only (the one-shot reader has no limit support).",
+  "comment": "Malformed archives that must each give a specific typed TarError case, through both the one-shot and the streaming reader. Each entry names its typed case (case) and, for the handwritten archives, the byte offset both readers must report (offset); the Go-corpus entries name only the case. The reader must never crash or hang. The Go-corpus entries are generated alongside the vendored Go archives; the handwritten entries are built by scripts/gen-bad-archives.py (committed with their output in Tests/Fixtures/handwritten/). The case and offset were confirmed through both readers. A limits object, when present, is applied to the streaming reader only (the one-shot reader has no limit support). Every handwritten archive gives a case no other handwritten archive gives.",
   "issue10968.tar": { "case": "invalidChecksumField" },
   "issue11169.tar": { "case": "invalidChecksumField" },
   "issue12435.tar": { "case": "invalidSizeField" },
@@ -8,10 +8,14 @@
   "pax-bad-mtime-file.tar": { "case": "invalidPAXTime" },
   "pax-nul-path.tar": { "case": "invalidPAXRecord" },
   "pax-nul-xattrs.tar": { "case": "invalidPAXRecord" },
-  "handwritten/bad-checksum.tar": { "case": "invalidChecksumField", "offset": 0 },
-  "handwritten/huge-size.tar": { "case": "truncatedFileContent", "offset": 2048 },
+  "handwritten/bad-checksum.tar": { "case": "checksumMismatch", "offset": 0 },
+  "handwritten/huge-size.tar": { "case": "sizePastSource", "offset": 2048 },
+  "handwritten/limit-entry-count.tar": { "case": "entryCountLimitExceeded", "offset": 1536, "limits": { "maxEntryCount": 2 } },
+  "handwritten/limit-name-length.tar": { "case": "nameLengthLimitExceeded", "offset": 512, "limits": { "maxNameLength": 10 } },
+  "handwritten/limit-total-size.tar": { "case": "totalSizeLimitExceeded", "offset": 1536, "limits": { "maxTotalSize": 150 } },
   "handwritten/long-name-dangling.tar": { "case": "truncatedSpecialFile", "offset": 562 },
   "handwritten/neg-size.tar": { "case": "negativeFileSize", "offset": 512 },
+  "handwritten/non-octal-checksum.tar": { "case": "invalidChecksumField", "offset": 0 },
   "handwritten/non-octal-number.tar": { "case": "invalidModeField", "offset": 0 },
   "handwritten/pax-len-mismatch.tar": { "case": "paxRecordExtendsPastBody", "offset": 512 },
   "handwritten/pax-past-limit.tar": { "case": "paxRecordSizeLimitExceeded", "offset": 512, "limits": { "maxPAXRecordSize": 10 } },
@@ -19,5 +23,5 @@
   "handwritten/sparse-past-size.tar": { "case": "invalidSparseEntries", "offset": 1536 },
   "handwritten/trunc-content.tar": { "case": "truncatedFileContent", "offset": 562 },
   "handwritten/trunc-header.tar": { "case": "truncatedHeaderBlock", "offset": 0 },
-  "handwritten/trunc-padding.tar": { "case": "truncatedFileContent", "offset": 515 }
+  "handwritten/trunc-padding.tar": { "case": "truncatedPadding", "offset": 515 }
 }

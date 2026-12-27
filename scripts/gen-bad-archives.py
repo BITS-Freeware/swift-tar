@@ -138,8 +138,32 @@ def case(name, data):
     CASES[name] = data
 
 
-# 1. Bad checksum: a valid header whose stored checksum is wrong.
+# 1. Bad checksum: a well-formed octal checksum that is off by one, so the
+#    field parses but does not match. Gives checksumMismatch.
+def off_by_one_checksum() -> bytes:
+    """A valid 8-byte octal checksum field whose value is one more than the
+    real checksum, so the field is well-formed but wrong."""
+    # Compute the real checksum first by building the header with a correct
+    # checksum, then read it back and add one.
+    hdr = make_header(name=b"f", size=1)
+    # The checksum field is bytes 148..156, octal NUL-terminated.
+    field = hdr[148:156]
+    text = field.split(b"\0")[0].split(b" ")[0]
+    real = int(text, 8)
+    wrong = real + 1
+    s = oct(wrong)[2:].rjust(6, "0").encode()
+    out = bytearray(hdr)
+    out[148:148 + len(s)] = s
+    out[155] = 0x20
+    return bytes(out)
+
 case("bad-checksum.tar",
+     off_by_one_checksum() + padded(b"a") + terminator())
+
+# 1b. Non-octal checksum: the checksum field holds a non-octal digit, so the
+#     field does not parse. Gives invalidChecksumField (kept from the old
+#     bad-checksum.tar, which wrote "999999" — 9 is not an octal digit).
+case("non-octal-checksum.tar",
      make_header(name=b"f", size=1, checksum=b"999999\0") + padded(b"a") + terminator())
 
 # 2. Non-octal number: the mode field holds non-octal digits.
@@ -199,6 +223,27 @@ case("sparse-past-size.tar",
 case("long-name-dangling.tar",
      make_header(name=b"././@LongLink", size=100, typeflag=b"L")
      + b"L" * 50)  # body truncated: declares 100, provides 50
+
+# 13. Entry count past the limit: three empty files; the limit is 2. The
+#     archive is well-formed; the streaming reader's maxEntryCount limit stops
+#     it (the one-shot reader has no limit support).
+case("limit-entry-count.tar",
+     make_header(name=b"f0", size=0)
+     + make_header(name=b"f1", size=0)
+     + make_header(name=b"f2", size=0)
+     + terminator())
+
+# 14. Name length past the limit: one file whose name is 20 bytes; the limit
+#     is 10.
+case("limit-name-length.tar",
+     make_header(name=b"a" * 20, size=0) + terminator())
+
+# 15. Total size past the limit: two files of 100 bytes each (200 total); the
+#     limit is 150.
+case("limit-total-size.tar",
+     make_header(name=b"f0", size=100) + padded(b"a" * 100)
+     + make_header(name=b"f1", size=100) + padded(b"a" * 100)
+     + terminator())
 
 
 def main():

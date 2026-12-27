@@ -42,8 +42,15 @@ public enum TarError: Error, Equatable, Sendable {
     case specialFileTooLarge(offset: Int64)
     /// The input ended in the middle of a special file body.
     case truncatedSpecialFile(offset: Int64)
-    /// The input ended in the middle of a file's content or its padding.
+    /// The input ended in the middle of a file's content.
     case truncatedFileContent(offset: Int64)
+    /// The input ended in the middle of a file's content padding. The offset
+    /// is where the padding starts (the end of the content).
+    case truncatedPadding(offset: Int64)
+    /// A file declares a size the source cannot hold: the declared size is
+    /// past the end of the input. Distinct from `truncatedFileContent`, which
+    /// is a short read of a size the source could in principle hold.
+    case sizePastSource(offset: Int64, declared: Int64)
 
     // MARK: - PAX records
 
@@ -147,6 +154,8 @@ public enum TarError: Error, Equatable, Sendable {
         case .specialFileTooLarge: return "specialFileTooLarge"
         case .truncatedSpecialFile: return "truncatedSpecialFile"
         case .truncatedFileContent: return "truncatedFileContent"
+        case .truncatedPadding: return "truncatedPadding"
+        case .sizePastSource: return "sizePastSource"
         case .invalidPAXHeaderSize: return "invalidPAXHeaderSize"
         case .invalidPAXRecordLength: return "invalidPAXRecordLength"
         case .paxRecordExtendsPastBody: return "paxRecordExtendsPastBody"
@@ -208,6 +217,8 @@ public enum TarError: Error, Equatable, Sendable {
         case .specialFileTooLarge(let o): return o
         case .truncatedSpecialFile(let o): return o
         case .truncatedFileContent(let o): return o
+        case .truncatedPadding(let o): return o
+        case .sizePastSource(let o, _): return o
         case .invalidPAXHeaderSize(let o): return o
         case .invalidPAXRecordLength(let o): return o
         case .paxRecordExtendsPastBody(let o): return o
@@ -287,6 +298,10 @@ extension TarError: CustomStringConvertible {
             return "truncated special file"
         case .truncatedFileContent:
             return "truncated file content"
+        case .truncatedPadding:
+            return "truncated file padding"
+        case .sizePastSource(_, let declared):
+            return "size past source: \(declared)"
         case .invalidPAXHeaderSize:
             return "invalid PAX header size"
         case .invalidPAXRecordLength:

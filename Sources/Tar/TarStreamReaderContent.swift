@@ -22,8 +22,11 @@ extension TarStreamReader {
             if !contentPaddingSkipped {
                 let pad = blockPadding(contentSize)
                 if pad > 0 {
+                    // The offset is where the padding starts (the end of the
+                    // content), matching the one-shot reader.
+                    let paddingStart = source.currentOffset
                     guard try source.takeExactly(Int(pad)) != nil else {
-                        throw TarError.truncatedFileContent(offset: source.currentOffset)
+                        throw TarError.truncatedPadding(offset: paddingStart)
                     }
                 }
                 contentPaddingSkipped = true
@@ -39,6 +42,17 @@ extension TarStreamReader {
         let remaining = contentSize - contentRead
         let toRead = Int(min(Int64(maxSize), remaining))
         guard let piece = try source.takeExactly(toRead) else {
+            // The source ran out during the content read. Two cases:
+            //  - the declared size is past the whole input the source can
+            //    hold (sizePastSource): the source is exhausted and the
+            //    declared size exceeds every byte it produced.
+            //  - the content is genuinely short (truncatedFileContent).
+            // The one-shot reader distinguishes these with data.count; the
+            // streaming reader uses the bytes the source produced at EOF.
+            if try source.isExhausted(), contentSize > source.totalProvided {
+                throw TarError.sizePastSource(
+                    offset: source.currentOffset, declared: contentSize)
+            }
             throw TarError.truncatedFileContent(offset: source.currentOffset)
         }
         contentRead += Int64(piece.count)

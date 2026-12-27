@@ -19,10 +19,24 @@ extension TarReader {
         let nb = Int(size)
         let pad = blockPadding(Int64(nb))
         let total = nb + Int(pad)
-        guard offset + total <= data.count else {
-            // The content runs past the end of the archive: the fault is
-            // found at the end of the available input, which is what the
-            // streaming reader reports too.
+        if offset + total > data.count {
+            // The declared size is past the whole input: the source can
+            // never hold it. Distinct from a short read of a size the input
+            // could in principle hold (truncatedFileContent) and from a cut
+            // padding block (truncatedPadding).
+            if size > Int64(data.count) {
+                throw TarError.sizePastSource(
+                    offset: Int64(data.count), declared: size)
+            }
+            // The content fits in the input but the read runs short, or the
+            // padding after it is cut off. Distinguish the two: if the
+            // content bytes themselves are all present, the padding is what
+            // is missing.
+            if offset + nb <= data.count {
+                // Content present, padding cut off. The offset is where the
+                // padding starts (the end of the content).
+                throw TarError.truncatedPadding(offset: Int64(offset + nb))
+            }
             throw TarError.truncatedFileContent(offset: Int64(data.count))
         }
         let content = Array(data[offset..<offset + nb])

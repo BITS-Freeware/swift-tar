@@ -102,6 +102,12 @@ struct BufferedSource: Sendable {
     /// The absolute input offset of the next byte to be read.
     var currentOffset: Int64 { bufferStart + Int64(bufferOffset) }
 
+    /// The total number of bytes the source has produced so far (the bytes
+    /// pulled from it, consumed or still buffered). Once the source is
+    /// exhausted this is the whole input, so a declared content size larger
+    /// than it is past what the source can hold.
+    var totalProvided: Int64 { bytesUsed }
+
     /// Pull one chunk from the source into the buffer.
     private mutating func fill() throws {
         guard let chunk = try source.read() else {
@@ -185,5 +191,15 @@ struct BufferedSource: Sendable {
         if eof { return false }
         try fill()
         return available > 0
+    }
+
+    /// True once the source has been fully exhausted: no bytes remain in the
+    /// buffer and the source has returned end of input. A content read that
+    /// fails with this true means the declared size ran past the whole input.
+    mutating func isExhausted() throws -> Bool {
+        if available > 0 { return false }
+        if eof { return true }
+        try fill()
+        return available == 0 && eof
     }
 }
