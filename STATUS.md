@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M10 (Typed errors, 0.2.0) — done: typed `TarError` cases with offsets, written once and thrown by both readers; `bad-archives.json` names each case and offset; README, decision, and CHANGELOG updated; `v0.2.0` tagged.
+- **Current milestone:** M11 (Finish the bad-archive cases, 0.2.1), added after a review of 0.2.0.
 - **Last done:** M10 — replaced `TarError.malformed(String)` with a typed enum (one case per cause, each carrying the byte offset), written once in `TarError.swift` and thrown by both readers; the writer's faults moved to a separate `TarWriteError`; `bad-archives.json` names each typed case and offset and the test checks both readers; README error section + test-verified example; `docs/decisions/0007-typed-errors.md`; CHANGELOG 0.2.0; tag `v0.2.0` on `a664538` (CI green on both platforms).
-- **Next step:** swift-tar is complete; the only remaining item is moving the repository to BITS-Freeware (Needs the Maintainer).
+- **Next step:** M11 step 1: a bad checksum written as valid octal, expecting `checksumMismatch`.
 - **Blocked on:** nothing.
 
 ## M10 progress
@@ -39,7 +39,7 @@
 
 ## Needs the Maintainer
 
-- Move the repository to BITS-Freeware (swift-tar is done and tagged `v0.2.0`).
+- Move the repository to BITS-Freeware (after M11 and `v0.2.1`).
 
 ## Log
 
