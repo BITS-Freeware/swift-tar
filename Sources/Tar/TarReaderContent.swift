@@ -14,13 +14,16 @@ extension TarReader {
     /// `size` bytes, followed by `blockPadding(size)` zero bytes.
     mutating func readContent(size: Int64) throws -> [UInt8] {
         if size < 0 {
-            throw TarError.malformed("negative file size")
+            throw TarError.negativeFileSize(offset: Int64(offset))
         }
         let nb = Int(size)
         let pad = blockPadding(Int64(nb))
         let total = nb + Int(pad)
         guard offset + total <= data.count else {
-            throw TarError.malformed("truncated file content")
+            // The content runs past the end of the archive: the fault is
+            // found at the end of the available input, which is what the
+            // streaming reader reports too.
+            throw TarError.truncatedFileContent(offset: Int64(data.count))
         }
         let content = Array(data[offset..<offset + nb])
         offset += total
@@ -34,13 +37,16 @@ extension TarReader {
     /// bytes, followed by padding.
     mutating func readSpecialFile(size: Int64) throws -> [UInt8] {
         if size < 0 || size > Int64(maxSpecialFileSize) {
-            throw TarError.malformed("special file too large")
+            throw TarError.specialFileTooLarge(offset: Int64(offset))
         }
         let nb = Int(size)
         let pad = blockPadding(size)
         let total = nb + Int(pad)
         guard offset + total <= data.count else {
-            throw TarError.malformed("truncated special file")
+            // The body runs past the end of the archive: the fault is found
+            // at the end of the available input, which is what the streaming
+            // reader reports too.
+            throw TarError.truncatedSpecialFile(offset: Int64(data.count))
         }
         let body = Array(data[offset..<offset + nb])
         offset += total
@@ -55,8 +61,11 @@ extension TarReader {
     /// and the trailing newline.
     mutating func parsePAX(block: [UInt8]) throws -> [String: String] {
         guard let size = TarHeader.parseNumeric(block[124..<136]) else {
-            throw TarError.malformed("invalid PAX header size")
+            throw TarError.invalidPAXHeaderSize(offset: Int64(offset))
         }
+        // The body starts at the current offset (the header block is already
+        // consumed); record positions are reported relative to the archive.
+        let bodyStart = Int64(offset)
         let body = try readSpecialFile(size: size)
         var records: [String: String] = [:]
         // For GNU PAX sparse format 0.0 support: transform repeated
@@ -69,21 +78,21 @@ extension TarReader {
             var lenStrEnd = pos
             while lenStrEnd < body.count && body[lenStrEnd] != 0x20 {
                 guard body[lenStrEnd] >= 0x30 && body[lenStrEnd] <= 0x39 else {
-                    throw TarError.malformed("invalid PAX record length")
+                    throw TarError.invalidPAXRecordLength(offset: bodyStart + Int64(pos))
                 }
                 lenStrEnd += 1
             }
             guard lenStrEnd < body.count else {
-                throw TarError.malformed("invalid PAX record: no space")
+                throw TarError.paxRecordNoSpace(offset: bodyStart + Int64(pos))
             }
             let lenStr = String(bytes: body[pos..<lenStrEnd], encoding: .isoLatin1) ?? ""
             guard let totalLen = Int64(lenStr), totalLen >= 5 else {
-                throw TarError.malformed("invalid PAX record length")
+                throw TarError.invalidPAXRecordLength(offset: bodyStart + Int64(pos))
             }
             // The record is `totalLen` bytes starting at `pos`.
             let recordEnd = pos + Int(totalLen)
             guard recordEnd <= body.count else {
-                throw TarError.malformed("PAX record extends past body")
+                throw TarError.paxRecordExtendsPastBody(offset: bodyStart + Int64(pos))
             }
             // The record is `<len> <key>=<value>\n`.
             // `rest` starts after the space.
@@ -92,24 +101,24 @@ extension TarReader {
             // minus the trailing newline.
             let recLen = Int(totalLen) - lenStr.count - 1
             guard recLen >= 2 else {
-                throw TarError.malformed("invalid PAX record: too short")
+                throw TarError.paxRecordTooShort(offset: bodyStart + Int64(pos))
             }
             // The last byte of the record must be a newline.
             let nlIdx = recordEnd - 1
             guard body[nlIdx] == 0x0A else {
-                throw TarError.malformed("invalid PAX record: missing newline")
+                throw TarError.paxRecordMissingNewline(offset: bodyStart + Int64(pos))
             }
             // The key=value part is from restStart to nlIdx (exclusive).
             let kvEnd = nlIdx
             guard let eq = body[restStart..<kvEnd].firstIndex(of: 0x3D) else {
-                throw TarError.malformed("invalid PAX record: no equals")
+                throw TarError.paxRecordNoEquals(offset: bodyStart + Int64(pos))
             }
             // The key and value are byte-preserving substrings; the oracle
             // decodes them as UTF-8 with U+FFFD replacement, so we do the same.
             let key = String(decoding: body[restStart..<eq], as: UTF8.self)
             let value = String(decoding: body[body.index(after: eq)..<kvEnd], as: UTF8.self)
             guard validPAXRecord(key: key, value: value) else {
-                throw TarError.malformed("invalid PAX record")
+                throw TarError.invalidPAXRecord(offset: bodyStart + Int64(pos))
             }
             // Handle GNU sparse 0.0 records: transform to a single map record.
             if key == "GNU.sparse.offset" || key == "GNU.sparse.numbytes" {
@@ -117,10 +126,10 @@ extension TarReader {
                 let isOffset = key == "GNU.sparse.offset"
                 let expectOffset = sparseMap.count % 2 == 0
                 if (expectOffset && !isOffset) || (!expectOffset && isOffset) {
-                    throw TarError.malformed("invalid PAX sparse record order")
+                    throw TarError.invalidPAXSparseRecordOrder(offset: bodyStart + Int64(pos))
                 }
                 if value.contains(",") {
-                    throw TarError.malformed("invalid PAX sparse record value")
+                    throw TarError.invalidPAXSparseRecordValue(offset: bodyStart + Int64(pos))
                 }
                 sparseMap.append(value)
             } else {

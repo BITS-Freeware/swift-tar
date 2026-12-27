@@ -71,12 +71,13 @@ public struct TarStreamReader: Sendable {
     public mutating func next() throws -> TarEntry? {
         while true {
             // Read the next 512-byte header block.
+            let headerOffset = source.currentOffset
             guard let block = try source.takeExactly(512) else {
                 // The source ran out before a full block. A truncated tail
                 // (some bytes left) is an error; only a clean end of input
                 // (no bytes left) ends the archive, exactly as the one-shot.
                 if try source.hasMore() {
-                    throw TarError.malformed("truncated header block")
+                    throw TarError.truncatedHeaderBlock(offset: headerOffset)
                 }
                 return nil
             }
@@ -86,22 +87,18 @@ public struct TarStreamReader: Sendable {
                 // of the archive (a second zero block) and an error.
                 guard let nextBlock = try source.takeExactly(512) else {
                     if try source.hasMore() {
-                        throw TarError.malformed("truncated header block")
+                        throw TarError.truncatedHeaderBlock(offset: source.currentOffset)
                     }
                     return nil
                 }
                 if isZeroBlock(nextBlock) {
                     return nil
                 }
-                throw TarError.malformed("zero block followed by non-zero data")
+                throw TarError.zeroBlockFollowedByData(offset: source.currentOffset)
             }
 
-            let header: TarHeader
-            do {
-                header = try TarHeader.decode(block)
-            } catch {
-                throw TarError.malformed("invalid tar header")
-            }
+            // The header decode errors carry the block's own offset.
+            let header = try TarHeader.decode(block, offset: headerOffset)
             // Retain the header block for the old-GNU sparse path.
             lastHeaderBlock = block
 
@@ -132,7 +129,8 @@ public struct TarStreamReader: Sendable {
                         devMajor: header.devMajor,
                         devMinor: header.devMinor,
                         format: format,
-                        paxRecords: pax
+                        paxRecords: pax,
+                        offset: headerOffset
                     )
                     // Go's `mergePAX` sets the name from the `path` record
                     // only when it is non-empty; otherwise the header's own
@@ -204,7 +202,8 @@ public struct TarStreamReader: Sendable {
                         devMajor: header.devMajor,
                         devMinor: header.devMinor,
                         format: format,
-                        paxRecords: rec
+                        paxRecords: rec,
+                        offset: headerOffset
                     )
                     name = m.name
                     linkName = m.linkName
@@ -290,40 +289,45 @@ public struct TarStreamReader: Sendable {
     /// Mirrors the one-shot `readSpecialFile(size:)`: the same guards and
     /// error messages, but the bytes are pulled from the `BufferedSource`.
     mutating func readSpecialFile(size: Int64) throws -> [UInt8] {
+        let offset = source.currentOffset
         guard size >= 0 else {
-            throw TarError.malformed("negative file size")
+            throw TarError.negativeFileSize(offset: offset)
         }
         guard size <= maxSpecialFileSize else {
-            throw TarError.malformed("special file too large")
+            throw TarError.specialFileTooLarge(offset: offset)
         }
         let nb = Int(size)
         let pad = blockPadding(Int64(nb))
         let total = nb + Int(pad)
         guard total >= 0 else {
-            throw TarError.malformed("negative file size")
+            throw TarError.negativeFileSize(offset: offset)
         }
         guard let body = try source.takeExactly(total) else {
-            throw TarError.malformed("truncated special file")
+            // The body runs past the end of the archive: the fault is found
+            // at the end of the available input, which is what the one-shot
+            // reader reports too. currentOffset is past the consumed bytes.
+            throw TarError.truncatedSpecialFile(offset: source.currentOffset)
         }
         return Array(body[0..<nb])
     }
 
     /// Enforce the configured limits for one entry.
     ///
-    /// Each limit throws a distinct `TarError.malformed` message so a hostile
+    /// Each limit throws a distinct typed `TarError` case so a hostile
     /// archive is an error, never a crash or a hang.
     private mutating func enforceLimits(name: String, size: Int64) throws {
+        let offset = source.currentOffset
         entryCount += 1
         if entryCount > limits.maxEntryCount {
-            throw TarError.malformed("entry count limit exceeded")
+            throw TarError.entryCountLimitExceeded(offset: offset)
         }
         let nameLen = Int64(name.utf8.count)
         if nameLen > limits.maxNameLength {
-            throw TarError.malformed("name length limit exceeded")
+            throw TarError.nameLengthLimitExceeded(offset: offset)
         }
         totalSize += size
         if totalSize > limits.maxTotalSize {
-            throw TarError.malformed("total size limit exceeded")
+            throw TarError.totalSizeLimitExceeded(offset: offset)
         }
     }
 }

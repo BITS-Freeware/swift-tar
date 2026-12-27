@@ -84,39 +84,42 @@ public struct TarHeader: Sendable, Equatable {
 
     /// Decode one 512-byte header block.
     ///
-    /// - Parameter block: exactly 512 bytes.
+    /// - Parameters:
+    ///   - block: exactly 512 bytes.
+    ///   - offset: the byte offset of this block in the archive, reported by
+    ///     the errors it throws. Defaults to 0 for a standalone block.
     /// - Returns: the decoded header.
-    /// - Throws: `TarError.malformed` if the block is not 512 bytes, its
-    ///   checksum is invalid, or a numeric field does not parse.
-    public static func decode(_ block: [UInt8]) throws -> TarHeader {
+    /// - Throws: `TarError` if the block is not 512 bytes, its checksum is
+    ///   invalid, or a numeric field does not parse.
+    public static func decode(_ block: [UInt8], offset: Int64 = 0) throws -> TarHeader {
         guard block.count == 512 else {
-            throw TarError.malformed("header block is \(block.count) bytes, want 512")
+            throw TarError.headerBlockWrongSize(offset: offset, got: block.count)
         }
 
         // Verify the checksum, mirroring Go's block.getFormat.
         let (unsigned, signed) = TarHeader.checksum(of: block)
         guard let stored = TarHeader.parseOctal(block[148..<156]) else {
-            throw TarError.malformed("invalid checksum field")
+            throw TarError.invalidChecksumField(offset: offset)
         }
         guard stored == unsigned || stored == signed else {
-            throw TarError.malformed("checksum mismatch")
+            throw TarError.checksumMismatch(offset: offset)
         }
 
         // Parse the numeric fields.
         guard let mode = TarHeader.parseNumeric(block[100..<108]) else {
-            throw TarError.malformed("invalid mode field")
+            throw TarError.invalidModeField(offset: offset)
         }
         guard let uid = TarHeader.parseNumeric(block[108..<116]) else {
-            throw TarError.malformed("invalid uid field")
+            throw TarError.invalidUidField(offset: offset)
         }
         guard let gid = TarHeader.parseNumeric(block[116..<124]) else {
-            throw TarError.malformed("invalid gid field")
+            throw TarError.invalidGidField(offset: offset)
         }
         guard let size = TarHeader.parseNumeric(block[124..<136]) else {
-            throw TarError.malformed("invalid size field")
+            throw TarError.invalidSizeField(offset: offset)
         }
         guard let modTime = TarHeader.parseNumeric(block[136..<148]) else {
-            throw TarError.malformed("invalid modtime field")
+            throw TarError.invalidModtimeField(offset: offset)
         }
 
         // Parse the string fields.
@@ -125,10 +128,10 @@ public struct TarHeader: Sendable, Equatable {
         let userName = TarHeader.parseString(block[265..<297])
         let groupName = TarHeader.parseString(block[297..<329])
         guard let devMajor = TarHeader.parseNumeric(block[329..<337]) else {
-            throw TarError.malformed("invalid devmajor field")
+            throw TarError.invalidDevMajorField(offset: offset)
         }
         guard let devMinor = TarHeader.parseNumeric(block[337..<345]) else {
-            throw TarError.malformed("invalid devminor field")
+            throw TarError.invalidDevMinorField(offset: offset)
         }
 
         // Detect the format from the magic and version fields.

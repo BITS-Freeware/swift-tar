@@ -41,7 +41,8 @@ final class TarFuzzTests: XCTestCase {
         // Drop empty archives (mutating them is pointless).
         baseArchives.removeAll { $0.isEmpty }
         if baseArchives.isEmpty {
-            throw TarError.malformed("no base archives found for fuzzing")
+            throw NSError(domain: "TarFuzzTests", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "no base archives found for fuzzing"])
         }
     }
 

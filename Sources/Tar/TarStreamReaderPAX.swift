@@ -15,9 +15,11 @@ extension TarStreamReader {
     /// sparse 0.0 offset/numbytes to `GNU.sparse.map` transformation and every
     /// error message. The body is read from the source.
     mutating func parsePAX(block: [UInt8]) throws -> [String: String] {
+        let headerOffset = source.currentOffset
         guard let size = TarHeader.parseNumeric(block[124..<136]) else {
-            throw TarError.malformed("invalid PAX header size")
+            throw TarError.invalidPAXHeaderSize(offset: headerOffset)
         }
+        let bodyStart = source.currentOffset
         let body = try readSpecialFile(size: size)
         var records: [String: String] = [:]
         var sparseMap: [String] = []
@@ -29,46 +31,46 @@ extension TarStreamReader {
                 lenStrEnd += 1
             }
             guard lenStrEnd < body.count, body[lenStrEnd] == 0x20 else {
-                throw TarError.malformed("invalid PAX record length")
+                throw TarError.invalidPAXRecordLength(offset: bodyStart + Int64(pos))
             }
             let lenStr = String(decoding: body[pos..<lenStrEnd], as: UTF8.self)
             guard let totalLen = Int64(lenStr), totalLen >= 5 else {
-                throw TarError.malformed("invalid PAX record length")
+                throw TarError.invalidPAXRecordLength(offset: bodyStart + Int64(pos))
             }
             if totalLen > limits.maxPAXRecordSize {
-                throw TarError.malformed("PAX record size limit exceeded")
+                throw TarError.paxRecordSizeLimitExceeded(offset: bodyStart + Int64(pos))
             }
             let recordEnd = pos + Int(totalLen)
             guard recordEnd <= body.count else {
-                throw TarError.malformed("PAX record extends past body")
+                throw TarError.paxRecordExtendsPastBody(offset: bodyStart + Int64(pos))
             }
             let restStart = lenStrEnd + 1
             let recLen = Int(totalLen) - lenStr.count - 1
             guard recLen >= 2 else {
-                throw TarError.malformed("invalid PAX record: too short")
+                throw TarError.paxRecordTooShort(offset: bodyStart + Int64(pos))
             }
             guard body[recordEnd - 1] == 0x0A else {
-                throw TarError.malformed("invalid PAX record: missing newline")
+                throw TarError.paxRecordMissingNewline(offset: bodyStart + Int64(pos))
             }
             guard let eq = body[restStart..<recordEnd - 1].firstIndex(of: 0x3D) else {
-                throw TarError.malformed("invalid PAX record: no equals")
+                throw TarError.paxRecordNoEquals(offset: bodyStart + Int64(pos))
             }
             let key = String(decoding: body[restStart..<eq], as: UTF8.self)
             let value = String(decoding: body[(eq + 1)..<recordEnd - 1], as: UTF8.self)
             guard validPAXRecord(key: key, value: value) else {
-                throw TarError.malformed("invalid PAX record")
+                throw TarError.invalidPAXRecord(offset: bodyStart + Int64(pos))
             }
             // GNU sparse 0.0: collect offset/numbytes into a map.
             if key == "GNU.sparse.offset" || key == "GNU.sparse.numbytes" {
                 let expectOffset = sparseMap.count % 2 == 0
                 if key == "GNU.sparse.offset" && !expectOffset {
-                    throw TarError.malformed("invalid PAX sparse record order")
+                    throw TarError.invalidPAXSparseRecordOrder(offset: bodyStart + Int64(pos))
                 }
                 if key == "GNU.sparse.numbytes" && expectOffset {
-                    throw TarError.malformed("invalid PAX sparse record order")
+                    throw TarError.invalidPAXSparseRecordOrder(offset: bodyStart + Int64(pos))
                 }
                 if value.contains(",") {
-                    throw TarError.malformed("invalid PAX sparse record value")
+                    throw TarError.invalidPAXSparseRecordValue(offset: bodyStart + Int64(pos))
                 }
                 sparseMap.append(value)
             } else {

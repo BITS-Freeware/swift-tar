@@ -23,7 +23,7 @@ extension TarStreamReader {
                 let pad = blockPadding(contentSize)
                 if pad > 0 {
                     guard try source.takeExactly(Int(pad)) != nil else {
-                        throw TarError.malformed("truncated file content")
+                        throw TarError.truncatedFileContent(offset: source.currentOffset)
                     }
                 }
                 contentPaddingSkipped = true
@@ -39,7 +39,7 @@ extension TarStreamReader {
         let remaining = contentSize - contentRead
         let toRead = Int(min(Int64(maxSize), remaining))
         guard let piece = try source.takeExactly(toRead) else {
-            throw TarError.malformed("truncated file content")
+            throw TarError.truncatedFileContent(offset: source.currentOffset)
         }
         contentRead += Int64(piece.count)
         return piece
@@ -56,27 +56,28 @@ extension TarStreamReader {
     /// map text. Any bytes between the end of the map text and that boundary
     /// are padding and are skipped.
     private mutating func parsePax10MapFromContent() throws {
+        let mapStart = source.currentOffset
         // Read the count line.
         guard let countLine = try readLine() else {
-            throw TarError.malformed("truncated PAX sparse 1.0 map")
+            throw TarError.truncatedPAXSparse10Map(offset: mapStart)
         }
         guard let count = Int(countLine), count >= 0, count <= Int.max / 2 else {
-            throw TarError.malformed("PAX sparse 1.0: invalid count")
+            throw TarError.paxSparse10InvalidCount(offset: mapStart)
         }
         // Read the offset/length pairs.
         var entries: [SparseEntry] = []
         for _ in 0..<count {
             guard let offLine = try readLine() else {
-                throw TarError.malformed("truncated PAX sparse 1.0 map")
+                throw TarError.truncatedPAXSparse10Map(offset: mapStart)
             }
             guard let off = Int64(offLine) else {
-                throw TarError.malformed("PAX sparse 1.0: invalid offset")
+                throw TarError.paxSparse10InvalidOffset(offset: mapStart)
             }
             guard let lenLine = try readLine() else {
-                throw TarError.malformed("truncated PAX sparse 1.0 map")
+                throw TarError.truncatedPAXSparse10Map(offset: mapStart)
             }
             guard let len = Int64(lenLine) else {
-                throw TarError.malformed("PAX sparse 1.0: invalid length")
+                throw TarError.paxSparse10InvalidLength(offset: mapStart)
             }
             entries.append(SparseEntry(offset: off, length: len))
         }
@@ -85,20 +86,20 @@ extension TarStreamReader {
         let mapEnd = contentRead
         let dataOffset = ((mapEnd + 511) / 512) * 512
         guard dataOffset <= Int64(maxSpecialFileSize) else {
-            throw TarError.malformed("PAX sparse 1.0: sparse map too long")
+            throw TarError.paxSparse10MapTooLong(offset: mapStart)
         }
         // Skip the padding between the map text and the data fragments.
         let padding = Int(dataOffset - mapEnd)
         if padding > 0 {
             guard try source.takeExactly(padding) != nil else {
-                throw TarError.malformed("truncated PAX sparse 1.0 map")
+                throw TarError.truncatedPAXSparse10Map(offset: mapStart)
             }
         }
         pax10DataOffset = Int(dataOffset)
         sparseEntries = entries
         contentRead = dataOffset
         guard !isHeaderOnly && validateSparseEntries(entries, size: logicalSize ?? 0) else {
-            throw TarError.malformed("invalid sparse entries")
+            throw TarError.invalidSparseEntries(offset: mapStart)
         }
     }
 
@@ -147,7 +148,7 @@ extension TarStreamReader {
             logicalSize = sparse.realSize
             physicalSize = header.size
             guard !isHeaderOnlyType(typeFlag) && validateSparseEntries(sparse.entries, size: sparse.realSize) else {
-                throw TarError.malformed("invalid sparse entries")
+                throw TarError.invalidSparseEntries(offset: source.currentOffset)
             }
             sparseEntries = sparse.entries
         } else if let rec = paxRecords,
@@ -181,7 +182,7 @@ extension TarStreamReader {
                 }
                 if !sizeStr.isEmpty {
                     guard let newLogicalSize = Int64(sizeStr) else {
-                        throw TarError.malformed("invalid PAX sparse size")
+                        throw TarError.invalidPAXSparseSize(offset: source.currentOffset)
                     }
                     logicalSize = newLogicalSize
                 }
@@ -195,7 +196,7 @@ extension TarStreamReader {
                     sparseEntries = entries
                 }
                 guard !isHeaderOnlyType(typeFlag) && validateSparseEntries(sparseEntries ?? [], size: logicalSize ?? 0) else {
-                    throw TarError.malformed("invalid sparse entries")
+                    throw TarError.invalidSparseEntries(offset: source.currentOffset)
                 }
             }
         }
@@ -211,7 +212,7 @@ extension TarStreamReader {
         // reader's readContent guard. Without this the streaming reader
         // would silently accept a negative size.
         guard physicalSize >= 0 else {
-            throw TarError.malformed("negative file size")
+            throw TarError.negativeFileSize(offset: source.currentOffset)
         }
         contentSize = physicalSize
         contentRead = 0

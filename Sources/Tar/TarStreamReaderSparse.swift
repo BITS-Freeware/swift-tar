@@ -21,14 +21,15 @@ extension TarStreamReader {
     mutating func parseOldGNUSparseMap(
         headerBlock: [UInt8]
     ) throws -> (entries: [SparseEntry], realSize: Int64, blocksRead: Int) {
+        let headerOffset = source.currentOffset
         let arrayStart = 386
         let arrayEnd = 483 // 386 + 97
         guard headerBlock.count >= arrayEnd else {
-            throw TarError.malformed("sparse header too short")
+            throw TarError.sparseHeaderTooShort(offset: headerOffset)
         }
         // Parse the real size from bytes 483..495.
         guard let realSize = TarHeader.parseNumeric(headerBlock[483..<495]) else {
-            throw TarError.malformed("invalid sparse real size")
+            throw TarError.invalidSparseRealSize(offset: headerOffset)
         }
         // Parse the first block's entries.
         let firstBlock = Array(headerBlock[arrayStart..<arrayEnd])
@@ -43,10 +44,10 @@ extension TarStreamReader {
         var totalSize = arrayEnd - arrayStart
         while isExtended {
             if totalSize >= maxSpecialFileSize {
-                throw TarError.malformed("sparse map too long")
+                throw TarError.sparseMapTooLong(offset: source.currentOffset)
             }
             guard let contBlock = try source.takeExactly(512) else {
-                throw TarError.malformed("truncated sparse continuation block")
+                throw TarError.truncatedSparseContinuationBlock(offset: source.currentOffset)
             }
             // Continuation blocks hold 21 entries from byte 0, flag at byte 504.
             let cont = parseSparseArray(contBlock)

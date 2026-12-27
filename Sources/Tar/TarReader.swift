@@ -1,13 +1,5 @@
 import Foundation
 
-/// Errors thrown by the tar reader.
-///
-/// A malformed archive is always an error, never a crash or a hang.
-public enum TarError: Error, Equatable, Sendable {
-    /// The archive is malformed in a way the reader can detect.
-    case malformed(String)
-}
-
 /// Reads tar archives.
 ///
 /// The reader is a stateful block-walker that mirrors Go's `archive/tar`
@@ -45,7 +37,7 @@ public struct TarReader: Sendable {
     ///
     /// - Parameter data: the archive bytes.
     /// - Returns: the entries, in archive order.
-    /// - Throws: `TarError.malformed` when the archive is malformed.
+    /// - Throws: `TarError` when the archive is malformed.
     public func read(_ data: [UInt8]) throws -> [TarEntry] {
         var reader = TarReader()
         reader.data = data
@@ -68,13 +60,14 @@ public struct TarReader: Sendable {
     private mutating func next() throws -> TarEntry? {
         while true {
             // Read the next header block.
+            let headerOffset = Int64(offset)
             guard offset + 512 <= data.count else {
                 // Fewer than 512 bytes remain: a truncated header is an error,
                 // except at the very end where a missing zero block is accepted.
                 if offset == data.count {
                     return nil
                 }
-                throw TarError.malformed("truncated header block")
+                throw TarError.truncatedHeaderBlock(offset: headerOffset)
             }
             let block = Array(data[offset..<offset + 512])
             offset += 512
@@ -89,7 +82,7 @@ public struct TarReader: Sendable {
                     if offset == data.count {
                         return nil
                     }
-                    throw TarError.malformed("truncated header block")
+                    throw TarError.truncatedHeaderBlock(offset: Int64(offset))
                 }
                 let nextBlock = Array(data[offset..<offset + 512])
                 offset += 512
@@ -97,16 +90,12 @@ public struct TarReader: Sendable {
                     return nil
                 }
                 // A zero block followed by non-zero data is an error.
-                throw TarError.malformed("zero block followed by non-zero data")
+                throw TarError.zeroBlockFollowedByData(offset: Int64(offset))
             }
 
-            // Verify the header matches a known format.
-            let header: TarHeader
-            do {
-                header = try TarHeader.decode(block)
-            } catch {
-                throw TarError.malformed("invalid tar header")
-            }
+            // Verify the header matches a known format. The decode errors
+            // carry the block's own offset, so they propagate unchanged.
+            let header = try TarHeader.decode(block, offset: headerOffset)
 
             // Narrow the format to this header's format.
             format = format.intersection(header.format)
@@ -135,7 +124,8 @@ public struct TarReader: Sendable {
                         devMajor: header.devMajor,
                         devMinor: header.devMinor,
                         format: format,
-                        paxRecords: pax
+                        paxRecords: pax,
+                        offset: headerOffset
                     )
                     // Go's `mergePAX` sets the name from the `path` record
                     // only when it is non-empty; otherwise the header's own
@@ -210,7 +200,8 @@ public struct TarReader: Sendable {
                         devMajor: header.devMajor,
                         devMinor: header.devMinor,
                         format: format,
-                        paxRecords: rec
+                        paxRecords: rec,
+                        offset: headerOffset
                     )
                     name = m.name
                     linkName = m.linkName

@@ -13,7 +13,7 @@ extension TarHeader {
     ///
     /// - Parameter format: the target format (`.ustar`, `.pax`, or `.gnu`).
     /// - Returns: a 512-byte block with a valid checksum.
-    /// - Throws: `TarError.malformed` if a numeric field cannot be
+    /// - Throws: `TarWriteError` if a numeric field cannot be
     ///   represented in the target format, or a string field is too long.
     public func encode(format: TarFormat) throws -> [UInt8] {
         var block = [UInt8](repeating: 0, count: 512)
@@ -45,7 +45,7 @@ extension TarHeader {
             Self.writeBytes(Array("ustar ".utf8), at: 257, into: &block)
             Self.writeBytes(Array(" \0".utf8), at: 263, into: &block)
         default:
-            throw TarError.malformed("cannot encode header in format \(format)")
+            throw TarWriteError.cannotEncodeHeader(format: format.name)
         }
         // User name (265-296).
         try Self.writeStringField(userName, at: 265, length: 32, into: &block)
@@ -73,10 +73,10 @@ extension TarHeader {
                                           into block: inout [UInt8]) throws {
         let bytes = Array(s.utf8)
         guard bytes.count <= length else {
-            throw TarError.malformed("string field too long: \(bytes.count) > \(length)")
+            throw TarWriteError.stringFieldTooLong(got: bytes.count, limit: length)
         }
         guard !s.contains("\0") else {
-            throw TarError.malformed("string field contains NUL")
+            throw TarWriteError.stringFieldContainsNUL
         }
         for (i, b) in bytes.enumerated() {
             block[offset + i] = b
@@ -110,11 +110,11 @@ extension TarHeader {
         }
         // POSIX: octal, space-padded, NUL-terminated.
         guard value >= 0 else {
-            throw TarError.malformed("negative numeric field: \(value)")
+            throw TarWriteError.negativeNumericField(value: value)
         }
         let octal = String(value, radix: 8)
         guard octal.count < length else {
-            throw TarError.malformed("numeric field too large for octal: \(value)")
+            throw TarWriteError.numericFieldTooLarge(value: value)
         }
         for (i, b) in octal.utf8.enumerated() {
             block[offset + i] = b

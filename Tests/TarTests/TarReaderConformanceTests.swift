@@ -71,8 +71,8 @@ final class TarReaderConformanceTests: XCTestCase {
                 }
             } catch {
                 // Sparse archives are expected to fail until M3.
-                if let msg = (error as? TarError), case .malformed(let m) = msg,
-                   m.contains("sparse") {
+                if let tarErr = error as? TarError,
+                   tarErr.description.contains("sparse") {
                     skippedSparse += 1
                 } else {
                     failures.append("\(file): threw \(error)")
@@ -133,15 +133,18 @@ final class TarReaderConformanceTests: XCTestCase {
 
     // MARK: - Bad archives
 
-    /// Every archive in `Tests/Fixtures/bad-archives.json` must throw
-    /// `TarError.malformed` with the recorded message, through both the
-    /// one-shot and the streaming reader. The reader must never crash or hang
-    /// on a hostile archive.
+    /// Every archive in `Tests/Fixtures/bad-archives.json` must throw the
+    /// recorded typed `TarError` case, through both the one-shot and the
+    /// streaming reader. The reader must never crash or hang on a hostile
+    /// archive.
     ///
-    /// Paths are relative to `Tests/Fixtures/` (the Go-corpus entries live in
+    /// Each entry names its typed case (`case`) and, for the handwritten
+    /// archives, the byte offset the readers must report (`offset`). The
+    /// Go-corpus entries name only the case. Paths are relative to
+    /// `Tests/Fixtures/` (the Go-corpus entries live in
     /// `Tests/Conformance/go/`, the handwritten ones in `handwritten/`). A
-    /// case may carry a `limits` object, applied to the streaming reader
-    /// (the one-shot reader has no limit support, so a limits case is checked
+    /// case may carry a `limits` object, applied to the streaming reader (the
+    /// one-shot reader has no limit support, so a limits case is checked
     /// through the streaming reader only).
     func testBadArchives() throws {
         let url = repoRoot.appendingPathComponent("Tests/Fixtures/bad-archives.json")
@@ -152,7 +155,8 @@ final class TarReaderConformanceTests: XCTestCase {
         var checked = 0
         for (file, val) in obj.sorted(by: { $0.key < $1.key }) {
             guard file != "comment", let spec = val as? [String: Any],
-                  let want = spec["error"] as? String else { continue }
+                  let wantCase = spec["case"] as? String else { continue }
+            let wantOffset = spec["offset"] as? Int
             // Resolve the archive: handwritten cases live under
             // Tests/Fixtures/handwritten/, the Go-corpus cases under
             // Tests/Conformance/go/.
@@ -171,17 +175,13 @@ final class TarReaderConformanceTests: XCTestCase {
             if limits == nil {
                 do {
                     _ = try reader.read([UInt8](arc))
-                    failures.append("\(file): one-shot no error, want malformed(\(want))")
+                    failures.append("\(file): one-shot no error, want \(wantCase)")
                 } catch let e as TarError {
-                    if case .malformed(let m) = e {
-                        if m != want {
-                            failures.append("\(file): one-shot malformed(\(m)), want malformed(\(want))")
-                        }
-                    } else {
-                        failures.append("\(file): one-shot \(e), want malformed(\(want))")
-                    }
+                    Self.check(e, file: file, reader: "one-shot",
+                              wantCase: wantCase, wantOffset: wantOffset,
+                              failures: &failures)
                 } catch {
-                    failures.append("\(file): one-shot \(error), want malformed(\(want))")
+                    failures.append("\(file): one-shot \(error), want \(wantCase)")
                 }
             }
             // Streaming reader, with the case's limits when present.
@@ -192,17 +192,13 @@ final class TarReaderConformanceTests: XCTestCase {
                 while try sreader.next() != nil {
                     while try sreader.readContentPiece(maxSize: 4096) != nil {}
                 }
-                failures.append("\(file): streaming no error, want malformed(\(want))")
+                failures.append("\(file): streaming no error, want \(wantCase)")
             } catch let e as TarError {
-                if case .malformed(let m) = e {
-                    if m != want {
-                        failures.append("\(file): streaming malformed(\(m)), want malformed(\(want))")
-                    }
-                } else {
-                    failures.append("\(file): streaming \(e), want malformed(\(want))")
-                }
+                Self.check(e, file: file, reader: "streaming",
+                          wantCase: wantCase, wantOffset: wantOffset,
+                          failures: &failures)
             } catch {
-                failures.append("\(file): streaming \(error), want malformed(\(want))")
+                failures.append("\(file): streaming \(error), want \(wantCase)")
             }
             if limits == nil {
                 checked += 1
@@ -223,6 +219,23 @@ final class TarReaderConformanceTests: XCTestCase {
         if let v = obj["maxEntryCount"] as? Int { limits.maxEntryCount = Int64(v) }
         if let v = obj["maxTotalSize"] as? Int { limits.maxTotalSize = Int64(v) }
         return limits
+    }
+
+    /// Check one reader's error against the recorded case and offset.
+    private static func check(
+        _ e: TarError, file: String, reader: String,
+        wantCase: String, wantOffset: Int?, failures: inout [String]
+    ) {
+        guard e.caseName == wantCase else {
+            failures.append("\(file): \(reader) \(e.caseName), want \(wantCase)")
+            return
+        }
+        if let wantOffset {
+            guard let gotOffset = e.offset, gotOffset == Int64(wantOffset) else {
+                failures.append("\(file): \(reader) offset \(String(describing: e.offset)), want \(wantOffset)")
+                return
+            }
+        }
     }
 
     // MARK: - Field comparison

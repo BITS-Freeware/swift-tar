@@ -176,8 +176,8 @@ final class TarSparseTests: XCTestCase {
         return b
     }
 
-    /// A malformed old-GNU sparse map must make the reader throw
-    /// `TarError.malformed` (not trap) when the archive is read.
+    /// A malformed old-GNU sparse map must make the reader throw a typed
+    /// `TarError` (not trap) when the archive is read.
     func testMalformedSparseMapThrows() {
         let header = makeMalformedSparseHeader()
         var data = header
@@ -185,11 +185,11 @@ final class TarSparseTests: XCTestCase {
         data.append(contentsOf: [UInt8](repeating: 0x00, count: 512)) // EOF
         let reader = TarReader()
         XCTAssertThrowsError(try reader.read(data)) { error in
-            guard case TarError.malformed(let msg) = error else {
-                XCTFail("expected TarError.malformed, got \(error)")
+            guard let tarErr = error as? TarError else {
+                XCTFail("expected a TarError, got \(error)")
                 return
             }
-            XCTAssertEqual(msg, "invalid sparse entries")
+            XCTAssertEqual(tarErr.description, "invalid sparse entries")
         }
     }
 }

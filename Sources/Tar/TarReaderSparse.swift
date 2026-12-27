@@ -46,7 +46,7 @@ extension TarReader {
             // Advance the offset past the continuation blocks.
             offset += sparse.blocksRead * 512
             guard !isHeaderOnlyType(typeFlag) && validateSparseEntries(sparse.entries, size: sparse.realSize) else {
-                throw TarError.malformed("invalid sparse entries")
+                throw TarError.invalidSparseEntries(offset: Int64(offset))
             }
             sparseEntries = sparse.entries
         } else if let rec = paxRecords,
@@ -80,7 +80,7 @@ extension TarReader {
                 }
                 if !sizeStr.isEmpty {
                     guard let newLogicalSize = Int64(sizeStr) else {
-                        throw TarError.malformed("invalid PAX sparse size")
+                        throw TarError.invalidPAXSparseSize(offset: Int64(offset))
                     }
                     logicalSize = newLogicalSize
                 }
@@ -94,7 +94,7 @@ extension TarReader {
                     sparseEntries = entries
                 }
                 guard !isHeaderOnlyType(typeFlag) && validateSparseEntries(sparseEntries ?? [], size: logicalSize ?? 0) else {
-                    throw TarError.malformed("invalid sparse entries")
+                    throw TarError.invalidSparseEntries(offset: Int64(offset))
                 }
             }
         }
@@ -116,7 +116,7 @@ extension TarReader {
             sparseEntries = parsed.entries
             pax10DataOffset = parsed.dataOffset
             guard !isHeaderOnlyType(typeFlag) && validateSparseEntries(parsed.entries, size: logicalSize ?? 0) else {
-                throw TarError.malformed("invalid sparse entries")
+                throw TarError.invalidSparseEntries(offset: Int64(offset))
             }
         }
 

@@ -52,29 +52,29 @@ public struct TarStreamWriter: Sendable {
     /// number of bytes later fed to `writeContentPiece`. For header-only types
     /// `size` is 0 and no content is fed.
     ///
-    /// - Throws: `TarError.malformed` when the entry cannot be represented in
-    ///   the format, or when an entry is already active.
+    /// - Throws: `TarWriteError` when the entry cannot be represented in the
+    ///   format, or when an entry is already active.
     public mutating func beginEntry(_ entry: TarEntry) throws {
-        guard !entryActive else { throw TarError.malformed("entry already active") }
-        guard !finished else { throw TarError.malformed("archive already finished") }
+        guard !entryActive else { throw TarWriteError.entryAlreadyActive }
+        guard !finished else { throw TarWriteError.archiveAlreadyFinished }
         try writer.appendEntryHeader(entry, into: &out)
         entryActive = true
         contentWritten = 0
         contentExpected = isHeaderOnlyType(entry.typeFlag) ? 0 : entry.size
         if contentExpected < 0 {
-            throw TarError.malformed("negative content size")
+            throw TarWriteError.negativeContentSize
         }
     }
 
     /// Write a piece of the active entry's content.
     ///
-    /// - Throws: `TarError.malformed` when no entry is active or the pieces
-    ///   exceed the entry's declared size.
+    /// - Throws: `TarWriteError` when no entry is active or the pieces exceed
+    ///   the entry's declared size.
     public mutating func writeContentPiece(_ piece: [UInt8]) throws {
-        guard entryActive else { throw TarError.malformed("no active entry") }
-        guard !finished else { throw TarError.malformed("archive already finished") }
+        guard entryActive else { throw TarWriteError.noActiveEntry }
+        guard !finished else { throw TarWriteError.archiveAlreadyFinished }
         if contentWritten + Int64(piece.count) > contentExpected {
-            throw TarError.malformed("too much content for entry")
+            throw TarWriteError.tooMuchContentForEntry
         }
         out.append(contentsOf: piece)
         contentWritten += Int64(piece.count)
@@ -82,15 +82,14 @@ public struct TarStreamWriter: Sendable {
 
     /// End the active entry: verify the content size and write the padding.
     ///
-    /// - Throws: `TarError.malformed` when no entry is active or the content
-    ///   size does not match the declared size.
+    /// - Throws: `TarWriteError` when no entry is active or the content size
+    ///   does not match the declared size.
     public mutating func endEntry() throws {
-        guard entryActive else { throw TarError.malformed("no active entry") }
-        guard !finished else { throw TarError.malformed("archive already finished") }
+        guard entryActive else { throw TarWriteError.noActiveEntry }
+        guard !finished else { throw TarWriteError.archiveAlreadyFinished }
         if contentWritten != contentExpected {
-            throw TarError.malformed(
-                "entry content size mismatch: wrote \(contentWritten), expected \(contentExpected)"
-            )
+            throw TarWriteError.contentSizeMismatch(
+                wrote: contentWritten, expected: contentExpected)
         }
         // Pad the content to a 512-byte boundary. Header-only entries have no
         // content and no padding, matching the one-shot writer.
@@ -116,10 +115,10 @@ public struct TarStreamWriter: Sendable {
 
     /// Finish the archive: write the two zero blocks and return the bytes.
     ///
-    /// - Throws: `TarError.malformed` when an entry is still active.
+    /// - Throws: `TarWriteError` when an entry is still active.
     public mutating func finish() throws -> [UInt8] {
-        guard !entryActive else { throw TarError.malformed("entry not ended") }
-        guard !finished else { throw TarError.malformed("archive already finished") }
+        guard !entryActive else { throw TarWriteError.entryNotEnded }
+        guard !finished else { throw TarWriteError.archiveAlreadyFinished }
         // The archive ends with two zero blocks.
         out.append(contentsOf: [UInt8](repeating: 0, count: 1024))
         finished = true

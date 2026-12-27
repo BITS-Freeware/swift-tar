@@ -259,13 +259,18 @@ final class TarHeaderTests: XCTestCase {
         XCTAssertEqual(stored, unsigned)
     }
 
-    /// POSIX ustar: a header with a bad checksum is malformed.
+    /// POSIX ustar: a header with a bad checksum is malformed. A checksum
+    /// field that parses but holds the wrong value gives a mismatch; a
+    /// non-octal value gives an invalid field. Both are typed errors.
     func test_checksum_bad_is_malformed() {
         var b = makeBlock()
-        b[148] = 0x30 // '0' — corrupt the checksum
+        // Overwrite the checksum field with a parseable but wrong octal value
+        // ("0000000\0" -> 0), which will not match the computed checksum.
+        let wrong = Array("0000000\0".utf8)
+        for i in 0..<8 { b[148 + i] = wrong[i] }
         XCTAssertThrowsError(try TarHeader.decode(b)) { error in
-            guard case TarError.malformed = error else {
-                return XCTFail("expected malformed, got \(error)")
+            guard case TarError.checksumMismatch = error else {
+                return XCTFail("expected checksumMismatch, got \(error)")
             }
         }
     }

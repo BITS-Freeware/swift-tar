@@ -249,16 +249,16 @@ final class TarStreamReaderTests: XCTestCase {
     }
 
     /// Assert that reading `bytes` with the given limits throws the exact
-    /// `TarError.malformed` message.
+    /// `TarError` case whose description is `expected`.
     private func assertLimit(_ bytes: [UInt8], limits: TarLimits,
                              _ expected: String, _ test: (XCTestCase) -> Void = { _ in }) {
         var reader = TarStreamReader(source: ChunkedSource(bytes, chunkSize: 1), limits: limits)
         let err = drainUntilError(&reader)
-        guard case TarError.malformed(let msg) = err else {
-            XCTFail("expected malformed error, got \(err)")
+        guard let tarErr = err as? TarError else {
+            XCTFail("expected a TarError, got \(err)")
             return
         }
-        XCTAssertEqual(msg, expected)
+        XCTAssertEqual(tarErr.description, expected)
     }
 
     func testLimitPAXRecordSize() {

@@ -21,7 +21,7 @@ public struct TarWriter: Sendable {
 
     /// Encode the archive into the bytes of a tar archive.
     ///
-    /// - Throws: `TarError.malformed` when an entry cannot be represented in
+    /// - Throws: `TarWriteError` when an entry cannot be represented in
     ///   the requested format (for example, a name too long for ustar).
     public func encode(_ archive: TarArchive) throws -> [UInt8] {
         var out = [UInt8]()
@@ -76,18 +76,18 @@ public struct TarWriter: Sendable {
         // (matching tarfile), and fractional mtime is truncated to whole
         // seconds. Reject anything it cannot represent.
         guard nameBytes.count <= 100 else {
-            throw TarError.malformed("name does not fit ustar: \(entry.name)")
+            throw TarWriteError.nameTooLong(name: entry.name)
         }
         guard linkBytes.count <= 100 else {
-            throw TarError.malformed("link name does not fit ustar: \(entry.linkName)")
+            throw TarWriteError.linkNameTooLong(linkName: entry.linkName)
         }
         guard entry.uid >= 0, entry.uid < 1 << 23,
               entry.gid >= 0, entry.gid < 1 << 23 else {
-            throw TarError.malformed("uid/gid does not fit ustar")
+            throw TarWriteError.uidGidTooLarge
         }
         guard entry.size >= 0, entry.size < 1 << 35,
               entry.modTimeSec >= 0, entry.modTimeSec < 1 << 35 else {
-            throw TarError.malformed("size/mtime does not fit ustar")
+            throw TarWriteError.sizeMTimeTooLarge
         }
 
         let header = makeHeader(
@@ -226,7 +226,7 @@ public struct TarWriter: Sendable {
                 total = next
                 steps += 1
                 if steps > 16 {
-                    throw TarError.malformed("pax record length did not converge")
+                    throw TarWriteError.paxRecordLengthDidNotConverge
                 }
             }
             body.append(contentsOf: Array(String(total).utf8))

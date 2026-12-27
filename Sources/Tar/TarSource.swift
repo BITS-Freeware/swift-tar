@@ -46,8 +46,8 @@ public struct ChunkedSource: TarSource, Sendable {
 /// Limits that stop hostile archives.
 ///
 /// Each limit is `Int64` and defaults to `Int64.max` (unlimited). When a
-/// limit is exceeded the reader throws `TarError.malformed` with a distinct
-/// message, so a hostile archive is an error, never a crash or a hang.
+/// limit is exceeded the reader throws a distinct typed `TarError` case, so a
+/// hostile archive is an error, never a crash or a hang.
 public struct TarLimits: Sendable, Equatable {
     /// The maximum size of a single PAX record, in bytes.
     public var maxPAXRecordSize: Int64
@@ -82,6 +82,11 @@ struct BufferedSource: Sendable {
     private var buffer: [UInt8] = []
     private var bufferOffset: Int = 0
     private(set) var bytesUsed: Int64 = 0
+    // The absolute position in the input stream of the byte the buffer
+    // currently starts at: bytesUsed minus the bytes still buffered but not
+    // consumed. This is the offset a fault at the current read position
+    // reports.
+    private var bufferStart: Int64 = 0
     private var eof: Bool = false
     // Set when a takeExactly consumed some bytes but hit end of input
     // before completing: the input is truncated, not cleanly ended.
@@ -94,6 +99,9 @@ struct BufferedSource: Sendable {
     /// The number of bytes currently available in the buffer.
     var available: Int { buffer.count - bufferOffset }
 
+    /// The absolute input offset of the next byte to be read.
+    var currentOffset: Int64 { bufferStart + Int64(bufferOffset) }
+
     /// Pull one chunk from the source into the buffer.
     private mutating func fill() throws {
         guard let chunk = try source.read() else {
@@ -102,6 +110,10 @@ struct BufferedSource: Sendable {
         }
         bytesUsed += Int64(chunk.count)
         if bufferOffset > 0 {
+            // The buffer's start moves to the first unconsumed byte; the
+            // absolute position of that byte is bytesUsed minus what is
+            // still buffered past it.
+            bufferStart += Int64(bufferOffset)
             buffer = Array(buffer[bufferOffset...]) + chunk
             bufferOffset = 0
         } else {

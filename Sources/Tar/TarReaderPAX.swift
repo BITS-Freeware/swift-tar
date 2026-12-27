@@ -59,7 +59,8 @@ func mergePAX(
     devMajor: Int64,
     devMinor: Int64,
     format: TarFormat,
-    paxRecords: [String: String]
+    paxRecords: [String: String],
+    offset: Int64 = 0
 ) throws -> MergedPAX {
     var m = MergedPAX(
         name: name,
@@ -82,22 +83,22 @@ func mergePAX(
             m.linkName = v
         case "uid":
             guard let x = Int64(v) else {
-                throw TarError.malformed("invalid PAX uid")
+                throw TarError.invalidPAXUid(offset: offset)
             }
             m.uid = x
         case "gid":
             guard let x = Int64(v) else {
-                throw TarError.malformed("invalid PAX gid")
+                throw TarError.invalidPAXGid(offset: offset)
             }
             m.gid = x
         case "size":
             guard let x = Int64(v) else {
-                throw TarError.malformed("invalid PAX size")
+                throw TarError.invalidPAXSize(offset: offset)
             }
             m.size = x
         case "mtime", "atime", "ctime":
             guard let (sec, nan) = parsePAXTime(v) else {
-                throw TarError.malformed("invalid PAX \(k)")
+                throw TarError.invalidPAXTime(key: k, offset: offset)
             }
             if k == "mtime" {
                 m.modTimeSec = sec

@@ -36,11 +36,11 @@ func parseOldGNUSparseMap(
     let arrayStart = 386
     let arrayEnd = 483 // 386 + 97
     guard headerBlock.count >= arrayEnd else {
-        throw TarError.malformed("sparse header too short")
+        throw TarError.sparseHeaderTooShort(offset: Int64(offset))
     }
     // Parse the real size from bytes 483..495.
     guard let realSize = TarHeader.parseNumeric(headerBlock[483..<495]) else {
-        throw TarError.malformed("invalid sparse real size")
+        throw TarError.invalidSparseRealSize(offset: Int64(offset))
     }
     // Parse the first block's entries.
     // The header block's sparse array starts at byte 386 and holds 4 entries
@@ -59,10 +59,10 @@ func parseOldGNUSparseMap(
     var totalSize = arrayEnd - arrayStart
     while isExtended {
         if totalSize >= maxSpecialFileSize {
-            throw TarError.malformed("sparse map too long")
+            throw TarError.sparseMapTooLong(offset: Int64(curOffset))
         }
         guard curOffset + 512 <= data.count else {
-            throw TarError.malformed("truncated sparse continuation block")
+            throw TarError.truncatedSparseContinuationBlock(offset: Int64(curOffset))
         }
         let contBlock = Array(data[curOffset..<curOffset + 512])
         // Continuation blocks hold 21 entries from byte 0, flag at byte 504.
@@ -164,27 +164,28 @@ func invertSparseEntries(_ src: [SparseEntry], size: Int64) -> [SparseEntry] {
 ///
 /// The PAX 0.1 form uses `GNU.sparse.numblocks` and `GNU.sparse.map` records.
 /// The map is a comma-separated list of offset/length pairs.
-func parsePAXSparseMap01(records: [String: String]) throws -> [SparseEntry] {
+func parsePAXSparseMap01(records: [String: String], offset: Int64 = 0) throws -> [SparseEntry] {
     guard let countStr = records["GNU.sparse.numblocks"] else {
-        throw TarError.malformed("PAX sparse 0.1: missing GNU.sparse.numblocks")
+        throw TarError.paxSparse01MissingNumblocks(offset: offset)
     }
     guard let count = Int(countStr) else {
-        throw TarError.malformed("PAX sparse 0.1: invalid GNU.sparse.numblocks")
+        throw TarError.paxSparse01InvalidNumblocks(offset: offset)
     }
     guard let mapStr = records["GNU.sparse.map"] else {
-        throw TarError.malformed("PAX sparse 0.1: missing GNU.sparse.map")
+        throw TarError.paxSparse01MissingMap(offset: offset)
     }
     let parts = mapStr.split(separator: ",").map(String.init)
     guard parts.count == count * 2 else {
-        throw TarError.malformed("PAX sparse 0.1: map has \(parts.count) values, want \(count * 2)")
+        throw TarError.paxSparse01MapCountMismatch(
+            offset: offset, got: parts.count, want: count * 2)
     }
     var entries: [SparseEntry] = []
     for i in 0..<count {
         guard let off = Int64(parts[i * 2]) else {
-            throw TarError.malformed("PAX sparse 0.1: invalid offset")
+            throw TarError.paxSparse01InvalidOffset(offset: offset)
         }
         guard let len = Int64(parts[i * 2 + 1]) else {
-            throw TarError.malformed("PAX sparse 0.1: invalid length")
+            throw TarError.paxSparse01InvalidLength(offset: offset)
         }
         entries.append(SparseEntry(offset: off, length: len))
     }
@@ -198,39 +199,39 @@ func parsePAXSparseMap01(records: [String: String]) throws -> [SparseEntry] {
 ///   - First line: the number of entries (decimal, newline-terminated)
 ///   - Then `2 * count` lines: offset, length, offset, length, ...
 ///     (each decimal, newline-terminated)
-func parsePAXSparseMap10(data: [UInt8]) throws -> (entries: [SparseEntry], dataOffset: Int) {
+func parsePAXSparseMap10(data: [UInt8], offset: Int64 = 0) throws -> (entries: [SparseEntry], dataOffset: Int) {
     // Parse the count from the first line.
     guard let newlineIdx = data.firstIndex(of: 0x0A) else {
-        throw TarError.malformed("PAX sparse 1.0: missing newline after count")
+        throw TarError.paxSparse10MissingNewlineAfterCount(offset: offset)
     }
     let countStr = String(bytes: data[0..<newlineIdx], encoding: .isoLatin1) ?? ""
     guard let count = Int(countStr) else {
-        throw TarError.malformed("PAX sparse 1.0: invalid count")
+        throw TarError.paxSparse10InvalidCount(offset: offset)
     }
     // Mirror Go's overflow-resistant check: reject negative counts and
     // counts where 2*count would overflow.
     guard count >= 0, count <= Int.max / 2 else {
-        throw TarError.malformed("PAX sparse 1.0: invalid count")
+        throw TarError.paxSparse10InvalidCount(offset: offset)
     }
     var pos = newlineIdx + 1
     var entries: [SparseEntry] = []
     for _ in 0..<count {
         // Parse offset.
         guard let offEnd = data[pos...].firstIndex(of: 0x0A) else {
-            throw TarError.malformed("PAX sparse 1.0: missing newline after offset")
+            throw TarError.paxSparse10MissingNewlineAfterOffset(offset: offset)
         }
         let offStr = String(bytes: data[pos..<offEnd], encoding: .isoLatin1) ?? ""
         guard let off = Int64(offStr) else {
-            throw TarError.malformed("PAX sparse 1.0: invalid offset")
+            throw TarError.paxSparse10InvalidOffset(offset: offset)
         }
         pos = offEnd + 1
         // Parse length.
         guard let lenEnd = data[pos...].firstIndex(of: 0x0A) else {
-            throw TarError.malformed("PAX sparse 1.0: missing newline after length")
+            throw TarError.paxSparse10MissingNewlineAfterLength(offset: offset)
         }
         let lenStr = String(bytes: data[pos..<lenEnd], encoding: .isoLatin1) ?? ""
         guard let len = Int64(lenStr) else {
-            throw TarError.malformed("PAX sparse 1.0: invalid length")
+            throw TarError.paxSparse10InvalidLength(offset: offset)
         }
         pos = lenEnd + 1
         entries.append(SparseEntry(offset: off, length: len))
@@ -241,7 +242,7 @@ func parsePAXSparseMap10(data: [UInt8]) throws -> (entries: [SparseEntry], dataO
     // Mirror Go's feedTokens bound: the map text must fit in
     // maxSpecialFileSize bytes of block-aligned reads.
     guard dataOffset <= maxSpecialFileSize else {
-        throw TarError.malformed("PAX sparse 1.0: sparse map too long")
+        throw TarError.paxSparse10MapTooLong(offset: offset)
     }
     return (entries, dataOffset)
 }
