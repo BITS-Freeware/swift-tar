@@ -6,6 +6,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+Finishes the handwritten bad-archive cases so every one tests what its name
+says and gives a case no other handwritten archive gives.
+
+### Added
+
+- **`TarError.truncatedPadding`** — the input ended in the middle of a file's
+  content padding. The offset is where the padding starts (the end of the
+  content). Thrown by both readers; `trunc-padding.tar` now gives it instead of
+  `truncatedFileContent`.
+- **`TarError.sizePastSource`** — a file declares a content size past the whole
+  input the source can hold. Thrown by both readers; `huge-size.tar` now gives
+  it instead of `truncatedFileContent`. See
+  `docs/decisions/0008-huge-size-case.md` for the definition.
+- **`non-octal-checksum.tar`** — the old `bad-checksum.tar`, whose checksum
+  field held a non-octal digit (`invalidChecksumField`).
+- Bad-archive cases for the `maxEntryCount`, `maxNameLength`, and `maxTotalSize`
+  limits (`limit-entry-count.tar`, `limit-name-length.tar`,
+  `limit-total-size.tar`), each with its limits object, case, and offset.
+
+### Changed
+
+- **`bad-checksum.tar`** now writes a well-formed octal checksum that is off by
+  one, so the field parses but does not match, and gives `checksumMismatch` —
+  a case no other handwritten archive gave before.
+
 ## [0.2.0] - 2026-12-26
 
 Typed reader errors. **This is a source-breaking API change.**
