@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M10 (Typed errors, 0.2.0) — done: typed `TarError` cases with offsets, written once and thrown by both readers; `bad-archives.json` names each case and offset; README, decision, and CHANGELOG updated. Tagging `v0.2.0` next.
-- **Last done:** M10 — replaced `TarError.malformed(String)` with a typed enum (one case per cause, each carrying the byte offset), written once in `TarError.swift` and thrown by both readers; the writer's faults moved to a separate `TarWriteError`; `bad-archives.json` names each typed case and offset and the test checks both readers; README error section + test-verified example; `docs/decisions/0007-typed-errors.md`; CHANGELOG 0.2.0.
-- **Next step:** tag `v0.2.0` on a green-CI commit, then list "Move to BITS-Freeware" under Needs the Maintainer.
+- **Current milestone:** M10 (Typed errors, 0.2.0) — done: typed `TarError` cases with offsets, written once and thrown by both readers; `bad-archives.json` names each case and offset; README, decision, and CHANGELOG updated; `v0.2.0` tagged.
+- **Last done:** M10 — replaced `TarError.malformed(String)` with a typed enum (one case per cause, each carrying the byte offset), written once in `TarError.swift` and thrown by both readers; the writer's faults moved to a separate `TarWriteError`; `bad-archives.json` names each typed case and offset and the test checks both readers; README error section + test-verified example; `docs/decisions/0007-typed-errors.md`; CHANGELOG 0.2.0; tag `v0.2.0` on `a664538` (CI green on both platforms).
+- **Next step:** swift-tar is complete; the only remaining item is moving the repository to BITS-Freeware (Needs the Maintainer).
 - **Blocked on:** nothing.
 
 ## M10 progress
@@ -39,10 +39,11 @@
 
 ## Needs the Maintainer
 
-- Move the repository to BITS-Freeware (after M10 and `v0.2.0`).
+- Move the repository to BITS-Freeware (swift-tar is done and tagged `v0.2.0`).
 
 ## Log
 
+- 2026-12-27: M10 done: tagged `v0.2.0` on `a664538` (CI green both platforms); swift-tar complete.
 - 2026-12-26: M10: typed `TarError` cases with offsets (written once, thrown by both readers), `TarWriteError` for the writer, bad-archives case+offset, README/decision/CHANGELOG.
 - 2026-12-26: M9 done: tagged `v0.1.1` on `7e2658d` (CI green both platforms); swift-tar complete.
 - 2026-12-26: M9: 12 handwritten malformed archives (both readers), getrusage memory gate, 100k fuzz recorded; CHANGELOG 0.1.1.
