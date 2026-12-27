@@ -54,3 +54,29 @@ by format:
 - 2026-12-12: M5 verify-sample: shared entry set, generator, committed samples + manifest, `--verify`, sync test (62 tests).
 - 2026-12-12: M5 writer round-trip tests (fixture + 1,000 seeded sets per format); ustar non-ASCII + fractional-mtime fix.
 - 2026-12-12: M5 one-shot writer (ustar/pax/gnu) + encode split + base-256 fix; pushed `65b44cf`.
+
+## M6–M9 progress (moved from STATUS.md, 2026-12-27)
+
+### M9 (close the gaps, 0.1.1)
+
+- **Malformed archives:** `scripts/gen-bad-archives.py` builds hand-written malformed archives into `Tests/Fixtures/handwritten/` (committed with their output), each recorded in `bad-archives.json` with its exact error and checked through both the one-shot and the streaming reader. Two streaming-reader parity gaps surfaced and were fixed: a negative content size was silently accepted, and a truncated tail was treated as a clean end of input (`BufferedSource` now tracks a truncated tail).
+- **Peak memory:** deleted `testStreamingPeakMemoryUnder16MiB` (it recorded its own source's chunk size, so it could never fail). Added `scripts/gen-memory-sample.swift`, a release-mode executable that streams a generated 1 GB archive (one 1 GB entry and 100,000 small entries) and reads the process's peak resident memory from `getrusage(ru_maxrss)` (bytes on macOS, KiB on Linux), exiting non-zero at 16 MiB or more over its baseline. `scripts/check.sh` runs it on both platforms.
+
+### M8 (documentation and 0.1.0)
+
+- `README.md`: full API guide — installation, reading (one-shot and streaming), writing (one-shot and streaming), safe extraction with the refusal taxonomy, `.tar.gz` via the system Compression framework, and a performance pointer to `docs/PERF.md`.
+- `Tests/TarTests/ReadmeExamplesTests.swift`: every README example runs against the real API. The `.tar.gz` example is a real DEFLATE round-trip (`compression_encode_buffer`/`compression_decode_buffer` with `COMPRESSION_ZLIB`), guarded by `#if canImport(Compression)` so it runs on macOS and is skipped on Linux.
+
+### M7 (performance)
+
+- `scripts/gen-perf-sample.swift`: 200 MB mixed archive, benchmarks write one-shot, write streaming, read one-shot, read streaming (memory), and read streaming from disk (`DiskSource`, real I/O). Size via `PERF_TARGET_BYTES`; scratch via `PERF_SCRATCH`.
+- `scripts/perf-tarfile.py`: Python `tarfile` comparison on the same archive.
+- `docs/PERF.md`: release numbers. Swift read ~3,500–3,950 MB/s vs Python ~570–747 (~5–6x); write ~2,600–2,950 vs ~274–299 (~9x).
+- `scripts/check.sh`: quick mode (20 MB) by default; `PERF_FULL=1` for the full 200 MB.
+
+### M6 (safe extraction)
+
+- `Sources/Tar/TarExtractor.swift`: two-phase validate-then-write; refuses `..` escapes, absolute paths, absolute/outside link targets, and specials (unless allowed); masks modes, preserves mtimes, never sets ownership; dirs/symlinks fixed `0o755`; dir mtime deferred until after children.
+- `scripts/gen-unsafe-fixtures.py` + `Tests/Fixtures/unsafe-archives.json`: unsafe cases + the fixture-tree oracle, each cross-checked against a real `extractall(filter="data")` (umask 0o022).
+- `Tests/TarTests/TarExtractorTests.swift`: unsafe refusals, fixture-tree oracle, specials refusal, allowSpecials.
+- `docs/decisions/0006-safe-extraction.md`: the design and mode/mtime rules.
