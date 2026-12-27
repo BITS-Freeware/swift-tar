@@ -2,7 +2,7 @@
 
 - **Current milestone:** M11 (Finish the bad-archive cases, 0.2.1) — done: every handwritten archive gives a case of its own; `checksumMismatch` reached; limit archives added; `v0.2.1` tagged.
 - **Last done:** M11 — `bad-checksum.tar` now a valid octal off-by-one (`checksumMismatch`), old file kept as `non-octal-checksum.tar`; new `TarError.truncatedPadding` and `TarError.sizePastSource`, both thrown by both readers; `docs/decisions/0008-huge-size-case.md`; limit archives for the three limits; CHANGELOG 0.2.1; tag `v0.2.1` on `9880b21` (CI green on both platforms).
-- **Next step:** swift-tar is complete; the only remaining item is moving the repository to BITS-Freeware (Needs the Maintainer).
+- **Next step:** none. The library is released as `v0.2.1` and lives at BITS-Freeware/swift-tar.
 - **Blocked on:** nothing.
 
 ## M11 progress
@@ -24,7 +24,7 @@ Older milestones (M0–M9): see `docs/LOG.md`.
 
 ## Needs the Maintainer
 
-- Move the repository to BITS-Freeware (swift-tar is done and tagged `v0.2.1`).
+- Nothing.
 
 ## Log
 
@@ -34,3 +34,4 @@ Older milestones (M0–M9): see `docs/LOG.md`.
 - 2026-12-26: M10: typed `TarError` cases with offsets, `TarWriteError`, bad-archives case+offset, README/decision/CHANGELOG.
 - 2026-12-26: M9 done: tagged `v0.1.1` on `7e2658d` (CI green both platforms).
 - Older log lines: see `docs/LOG.md`.
+- 2026-12-27: moved to BITS-Freeware/swift-tar.
