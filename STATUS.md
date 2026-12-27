@@ -1,9 +1,16 @@
 # Status
 
-- **Current milestone:** M10 (Typed errors, 0.2.0). M9 is done and `v0.1.1` is tagged.
-- **Last done:** M9 — 12 handwritten malformed archives checked through both readers (two streaming-reader parity gaps fixed), the release-mode `getrusage` memory gate in `check.sh`, the 100,000-archive fuzz run recorded in `docs/PERF.md`, CHANGELOG 0.1.1, and tag `v0.1.1` on `7e2658d` (CI green on both platforms).
-- **Next step:** M10 step 1: list every cause the readers detect and replace `TarError.malformed(String)` with typed cases.
+- **Current milestone:** M10 (Typed errors, 0.2.0) — done: typed `TarError` cases with offsets, written once and thrown by both readers; `bad-archives.json` names each case and offset; README, decision, and CHANGELOG updated. Tagging `v0.2.0` next.
+- **Last done:** M10 — replaced `TarError.malformed(String)` with a typed enum (one case per cause, each carrying the byte offset), written once in `TarError.swift` and thrown by both readers; the writer's faults moved to a separate `TarWriteError`; `bad-archives.json` names each typed case and offset and the test checks both readers; README error section + test-verified example; `docs/decisions/0007-typed-errors.md`; CHANGELOG 0.2.0.
+- **Next step:** tag `v0.2.0` on a green-CI commit, then list "Move to BITS-Freeware" under Needs the Maintainer.
 - **Blocked on:** nothing.
+
+## M10 progress
+
+- **Typed errors:** `TarError` is now an enum with one case per cause the readers detect (header block, archive structure, content and special files, PAX records, merged PAX values, sparse maps, limits), each archive-position case carrying the byte offset. `caseName` is a stable identifier, `offset` the byte offset, and `description` reproduces the old message text. The cause list is written once in `Sources/Tar/TarError.swift` and thrown by both the one-shot and the streaming reader. The writer's faults are a separate `TarWriteError`.
+- **Offset consistency:** both readers agree on the offset for every fault. The one-shot reader passes the header block's offset into `TarHeader.decode` and `mergePAX`; the streaming reader tracks the absolute input position in `BufferedSource.currentOffset`. A truncation fault reports the end of the available input in both.
+- **bad-archives.json:** each entry names its typed `case` and, for the handwritten archives, the byte `offset` both readers must report; the conformance test checks both readers give exactly that. Every handwritten archive gives a case of its own (bad checksum `invalidChecksumField`, non-octal number `invalidModeField`).
+- **Docs:** README error section with a test-verified example (`ReadmeExamplesTests.testReadmeErrorExample`); `docs/decisions/0007-typed-errors.md`; CHANGELOG 0.2.0 names the source-breaking API change.
 
 ## M9 progress
 
@@ -36,6 +43,7 @@
 
 ## Log
 
+- 2026-12-26: M10: typed `TarError` cases with offsets (written once, thrown by both readers), `TarWriteError` for the writer, bad-archives case+offset, README/decision/CHANGELOG.
 - 2026-12-26: M9 done: tagged `v0.1.1` on `7e2658d` (CI green both platforms); swift-tar complete.
 - 2026-12-26: M9: 12 handwritten malformed archives (both readers), getrusage memory gate, 100k fuzz recorded; CHANGELOG 0.1.1.
 - 2026-12-12: review of 0.1.0: bad-archives list, 1 GB memory test, and 100,000 fuzz run fall short of their gates; M9 added.
